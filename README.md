@@ -19,5 +19,9 @@ reads the Initial Program from the system area and the first-read program from
 the ISO 9660 extent. The destination must be a new directory. Keep disc images,
 firmware and generated code outside Git.
 
+The shared `sh2-aot` tool accepts those images at guest bases `0x06002000`
+and `0x06004000`, respectively. These catalogs are inputs to the native
+handoff once the original BIOS reaches it.
+
 The engine is in firmware bring-up. The consumer currently verifies and
 prepares the owned inputs for the future retail boot path.
