@@ -1,0 +1,10 @@
+/build*/
+/local/
+/out/
+*.bin
+*.cue
+*.chd
+*.iso
+*.7z
+*.zip
+*.bup
