@@ -16,6 +16,14 @@ static unsigned read_word(const uint8_t *p)
     return (unsigned)p[0] << 8 | p[1];
 }
 
+static void force_first_place(uint8_t *player)
+{
+    player[PLACEMENT] = 0;
+    player[PLACEMENT + 1] = 1;
+    player[LAP] = 0;
+    player[LAP + 1] = 3;
+}
+
 static void copy_pose(uint8_t *player, const uint8_t *pose)
 {
     memcpy(player, pose, 0x18);               /* Position and heading. */
@@ -62,17 +70,38 @@ static bool force_rival_results(SaturnMachine *machine, uint8_t *ram, uint64_t f
         ram[SONIC_TOKENS] = 0;
         ram[SONIC_TOKENS + 1] = 5;
     }
-    if ((force_qualifier || force_rival) && on_track) {
-        player[PLACEMENT] = 0;
-        player[PLACEMENT + 1] = 1;
-        player[LAP] = 0;
-        player[LAP + 1] = 3;
-    }
+    if ((force_qualifier || force_rival) && on_track)
+        force_first_place(player);
     if (qualifying_race && !rival_race && frame - qualifying_race > 180) {
         const bool confirm = !on_track && (frame - qualifying_race) % 120 < 10;
         saturn_machine_set_digital_pad(machine, 1, true, confirm ? SATURN_PAD_A : 0);
     }
     return rival_race && frame - rival_race >= 900;
+}
+
+static bool visit_ending(SaturnMachine *machine, uint8_t *player, uint64_t frame)
+{
+    static uint64_t finish;
+    uint16_t backgrounds;
+    saturn_machine_peek_vdp2_register(machine, 0x020, &backgrounds);
+    const unsigned timer = read_word(player + TIMER);
+    if (!finish && (backgrounds & 0x10) && timer >= 180 && timer < 240) {
+        finish = frame;
+        printf("QA forced the result preceding the ending at frame=%" PRIu64 "\n", frame);
+    }
+    if (!finish)
+        return false;
+    const uint64_t elapsed = frame - finish;
+    if (elapsed < 12 && (backgrounds & 0x10))
+        force_first_place(player);
+    uint16_t buttons = 0;
+    if ((elapsed >= 750 && elapsed < 762) || (elapsed >= 812 && elapsed < 824))
+        buttons = SATURN_PAD_RIGHT;
+    if (elapsed >= 900 && elapsed < 912)
+        buttons = SATURN_PAD_A;
+    if (elapsed >= 750)
+        saturn_machine_set_digital_pad(machine, 1, true, buttons);
+    return elapsed >= 2900;
 }
 
 bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
@@ -99,6 +128,8 @@ bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
         return tag_opponents(player, frame);
     if (strcmp(scenario, "rival") == 0)
         return force_rival_results(machine, (uint8_t *)ram, frame);
+    if (strcmp(scenario, "ending") == 0)
+        return visit_ending(machine, (uint8_t *)player, frame);
     const unsigned lap = read_word(player + LAP);
     const unsigned timer = read_word(player + TIMER);
     if (assisted && lap == 3) {

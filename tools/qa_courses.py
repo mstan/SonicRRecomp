@@ -12,7 +12,7 @@ COURSES = ("resort-island", "radical-city", "regal-ruin", "reactive-factory", "r
 SETUP = ((759, 9, 0x1000), (781, 9, 0x0400), (945, 9, 0x4000), (967, 8, 0x0400))
 
 
-def menu_pulses(course, mode, cold_battery):
+def menu_pulses(course, mode, cold_battery, last_character):
     presses = list(SETUP if cold_battery else ())
     presses.extend(((2450, 12, 0x0800), (2650, 12, 0x0400)))
     if mode != "grand-prix":
@@ -25,11 +25,16 @@ def menu_pulses(course, mode, cold_battery):
         presses.extend((3020 + 45 * i, 12, 0x8000) for i in range(options.index(mode)))
     if mode == "versus-balloon":
         presses.append((3120, 12, 0x8000))
-    presses.append((3200, 12, 0x0400))
+    if last_character:
+        presses.extend((3100 + 45 * i, 12, 0x8000) for i in range(9))
+    presses.append((3550 if last_character else 3200, 12, 0x0400))
     if mode.startswith(("time-", "versus-")):
         presses.append((3335, 12, 0x0400))
-    presses.extend((3450 + 45 * i, 12, 0x8000) for i in range(course))
-    presses.extend(((3700, 12, 0x0400), (4600, 250, 0x0100), (4900, 36, 0x4100)))
+    selection = 3750 if last_character else 3450
+    presses.extend((selection + 45 * i, 12, 0x8000) for i in range(course))
+    presses.extend(((4000 if last_character else 3700, 12, 0x0400),
+                    (5000 if last_character else 4600, 250, 0x0100),
+                    (5300 if last_character else 4900, 36, 0x4100)))
     return presses
 
 
@@ -50,11 +55,13 @@ def run_case(args, course, battery):
         command.append("--qa-assisted-tag" if args.mode == "time-tag" else "--qa-assisted-finish")
     if args.rival:
         command.append("--qa-assisted-rival")
+    if args.ending:
+        command.append("--qa-assisted-ending")
     if args.record_misses:
         command.extend(("--record-sh2-misses", str(folder / "sh2-misses.csv")))
     if args.fit_size:
         command.extend(("--fit-size", *args.fit_size))
-    for start, duration, bits in menu_pulses(course, args.mode, cold_battery):
+    for start, duration, bits in menu_pulses(course, args.mode, cold_battery, args.last_character):
         command.extend(("--pad", f"{start}:{duration}:{bits:04x}"))
     if args.mode.startswith("versus-"):
         command.extend(("--pad2", "3260:12:8000", "--pad2", "3345:12:0400", "--pad2", "4630:180:8100"))
@@ -88,16 +95,23 @@ def main():
     parser.add_argument("--course", action="append", choices=COURSES)
     parser.add_argument("--frames", type=int, default=9600)
     parser.add_argument("--seed", type=Path, help="Copy known test progress to the new folder")
+    parser.add_argument("--last-character", action="store_true", help="Select the last racer from an unlocked Grand Prix roster")
     parser.add_argument("--fit-size", nargs=2, metavar=("WIDTH", "HEIGHT"))
-    parser.add_argument("--assisted", action="store_true", help="Use the separate assisted QA runner")
-    parser.add_argument("--rival", action="store_true", help="Force the qualifying tokens and instant rival result")
+    assistance = parser.add_mutually_exclusive_group()
+    assistance.add_argument("--assisted", action="store_true", help="Use the separate assisted QA runner")
+    assistance.add_argument("--rival", action="store_true", help="Force the qualifying tokens and instant rival result")
+    assistance.add_argument("--ending", action="store_true", help="Force the prior Radiant Emerald result and exit to the ending")
     parser.add_argument("--record-misses", action="store_true", help="Use the separate SH-2 diagnostic build")
     parser.add_argument("--carry-progress", action="store_true", help="Carry only this audit's battery between cases")
     args = parser.parse_args()
     if args.frames <= 0 or (args.assisted and args.mode not in ("grand-prix", "time-tag")):
         parser.error("frames must be positive, and assisted QA requires Grand Prix or Time Attack Tag")
-    if args.rival and (args.assisted or args.mode != "grand-prix"):
+    if args.rival and args.mode != "grand-prix":
         parser.error("the rival scenario runs separately from a Grand Prix start")
+    if args.ending and (args.mode != "grand-prix" or args.course != ["radiant-emerald"] or not args.seed):
+        parser.error("the ending scenario requires Radiant Emerald and an isolated unlock seed")
+    if args.last_character and args.mode != "grand-prix":
+        parser.error("the character shortcut requires the Grand Prix character menu")
     args.output = args.output.resolve()
     args.output.mkdir()
     summary = args.output / "summary.ndjson"
