@@ -41,8 +41,9 @@ static bool tag_opponents(const uint8_t *player, uint64_t frame)
 bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
 {
     static uint8_t poses[APPROACH][OPPONENTS][POSE_BYTES];
+    static uint8_t finish_path[APPROACH + 1][12];
     static unsigned last_lap[OPPONENTS];
-    static unsigned history;
+    static unsigned history, finish_cursor;
     static bool assisted;
     static uint64_t finished_at, last_relocation;
 
@@ -65,7 +66,16 @@ bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
         printf("QA guest finish frame=%" PRIu64 " placement=%u\n", frame, read_word(player + PLACEMENT));
         finished_at = frame;
     }
-    if (assisted || timer < 120 || lap > 1)
+    if (assisted) {
+        if (!finished_at && finish_cursor <= APPROACH) {
+            /* Replay the observed approach. The game still decides whether
+               each successive position crosses the line. */
+            memcpy((uint8_t *)player, finish_path[finish_cursor++], sizeof(finish_path[0]));
+        }
+        saturn_machine_set_digital_pad(machine, 1, true, finished_at ? 0 : SATURN_PAD_B);
+        return false;
+    }
+    if (timer < 120 || lap > 1)
         return false;
 
     const unsigned slot = history % APPROACH;
@@ -76,9 +86,14 @@ bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
         if (history >= APPROACH && last_lap[i] == 0 && current_lap == 1 && !assisted) {
             uint8_t *destination = (uint8_t *)player;
             copy_pose(destination, poses[slot][i]);
+            for (unsigned n = 0; n < APPROACH; ++n)
+                memcpy(finish_path[n], poses[(slot + n) % APPROACH][i], sizeof(finish_path[n]));
+            memcpy(finish_path[APPROACH], racer, sizeof(finish_path[0]));
+            finish_cursor = 1;
             destination[LAP] = 0;
             destination[LAP + 1] = 2;
             assisted = true;
+            saturn_machine_set_digital_pad(machine, 1, true, SATURN_PAD_B);
             printf("QA moved to the final approach at frame=%" PRIu64 " using racer=%u\n", frame, i + 1);
         } else if (follow && i == 0 && current_lap == 0 &&
                    memcmp(player, poses[slot][0], 12) != 0) {

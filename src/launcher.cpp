@@ -130,11 +130,11 @@ int play_game(const char *exe, const Preferences &prefs, const std::string &batt
     return saturn_runner_main((int)arguments.size(), native.data());
 }
 
-int open_launcher(int argc, char **argv)
+int open_launcher(int argc, char **argv, int option_start, bool force_launcher)
 {
     std::string initial_bios, initial_disc, battery;
     fs::path folder;
-    for (int i = 2; i + 1 < argc; i += 2) {
+    for (int i = option_start; i + 1 < argc; i += 2) {
         const std::string option = argv[i];
         if (option == "--bios") {
             initial_bios = argv[i + 1];
@@ -149,7 +149,7 @@ int open_launcher(int argc, char **argv)
             return 2;
         }
     }
-    if (argc > 1 && argc % 2 != 0) {
+    if ((argc - option_start) % 2 != 0) {
         std::fputs("Pass paths after --bios, --disc, --battery and --profile-dir.\n", stderr);
         return 2;
     }
@@ -175,7 +175,7 @@ int open_launcher(int argc, char **argv)
     Preferences prefs = read_preferences(settings_path);
     if (prefs.bios.empty()) prefs.bios = initial_bios;
     if (prefs.disc.empty()) prefs.disc = initial_disc;
-    if (argc == 1 && prefs.skip_launcher && ready_to_play(prefs))
+    if (!force_launcher && prefs.skip_launcher && ready_to_play(prefs))
         return play_game(argv[0], prefs, battery);
 
     RecompLauncherCSettings settings{};
@@ -233,7 +233,12 @@ int open_launcher(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
-    if (argc == 1 || (argc > 1 && std::strcmp(argv[1], "--launcher") == 0))
-        return open_launcher(argc, argv);
+    if (argc < 2)
+        return open_launcher(argc, argv, argc, false);
+    if (std::strcmp(argv[1], "--launcher") == 0)
+        return open_launcher(argc, argv, 2, true);
+    if (std::strcmp(argv[1], "--bios") == 0 || std::strcmp(argv[1], "--disc") == 0 ||
+        std::strcmp(argv[1], "--battery") == 0 || std::strcmp(argv[1], "--profile-dir") == 0)
+        return open_launcher(argc, argv, 1, false);
     return saturn_runner_main(argc, argv);
 }
