@@ -23,8 +23,10 @@ def menu_pulses(course, mode, cold_battery):
     if mode.startswith("time-"):
         options = ("time-normal", "time-reverse", "time-balloon", "time-tag")
         presses.extend((3020 + 45 * i, 12, 0x8000) for i in range(options.index(mode)))
+    if mode == "versus-balloon":
+        presses.append((3120, 12, 0x8000))
     presses.append((3200, 12, 0x0400))
-    if mode.startswith("time-") and mode != "time-balloon":
+    if mode.startswith(("time-", "versus-")):
         presses.append((3335, 12, 0x0400))
     presses.extend((3450 + 45 * i, 12, 0x8000) for i in range(course))
     presses.extend(((3700, 12, 0x0400), (4600, 250, 0x0100), (4900, 36, 0x4100)))
@@ -53,7 +55,7 @@ def run_case(args, course, battery):
     for start, duration, bits in menu_pulses(course, args.mode, cold_battery):
         command.extend(("--pad", f"{start}:{duration}:{bits:04x}"))
     if args.mode.startswith("versus-"):
-        command.extend(("--pad2", "3230:12:8000", "--pad2", "3310:12:0400", "--pad2", "4630:180:8100"))
+        command.extend(("--pad2", "3260:12:8000", "--pad2", "3345:12:0400", "--pad2", "4630:180:8100"))
     (folder / "args.json").write_text(json.dumps(command, indent=2), encoding="utf-8")
     with (folder / "run.txt").open("wb") as log:
         result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
