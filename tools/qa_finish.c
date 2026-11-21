@@ -45,7 +45,7 @@ static bool tag_opponents(uint8_t *player, uint64_t frame)
     return false;
 }
 
-static bool leave_radiant_results(SaturnMachine *machine, uint64_t elapsed)
+static void leave_radiant_results(SaturnMachine *machine, uint64_t elapsed)
 {
     uint16_t buttons = 0;
     if ((elapsed >= 750 && elapsed < 762) || (elapsed >= 812 && elapsed < 824))
@@ -54,7 +54,6 @@ static bool leave_radiant_results(SaturnMachine *machine, uint64_t elapsed)
         buttons = SATURN_PAD_A;
     if (elapsed >= 750)
         saturn_machine_set_digital_pad(machine, 1, true, buttons);
-    return elapsed >= 2900;
 }
 
 bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
@@ -83,8 +82,10 @@ bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
     const unsigned timer = read_word(player + TIMER);
     if (finished_at) {
         const uint64_t elapsed = frame - finished_at;
-        if (strcmp(scenario, "ending") == 0)
-            return leave_radiant_results(machine, elapsed);
+        if (strcmp(scenario, "ending") == 0) {
+            leave_radiant_results(machine, elapsed);
+            return false;
+        }
         if (!rival || rival_round)
             return elapsed >= 720;
         uint16_t backgrounds;
