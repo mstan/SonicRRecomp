@@ -1,3 +1,7 @@
 [submodule "saturnllr"]
 	path = saturnllr
 	url = ../saturnllr
+[submodule "recomp-ui"]
+	path = recomp-ui
+	url = ../recomp-ui
+	branch = saturn-launcher-theme

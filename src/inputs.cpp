@@ -1,4 +1,4 @@
-#include "saturnllr/disc.h"
+#include "retail_disc.h"
 
 #include <algorithm>
 #include <iomanip>
@@ -37,16 +37,7 @@ int main(int argc, char **argv)
         saturnllr::Disc disc(std::filesystem::u8path(argv[1]));
         const auto header = disc.read_saturn_header();
         const auto &tracks = disc.tracks();
-        if (header.product != "MK-81800" || header.revision != "V1.000" ||
-            header.region != "U" || header.first_read_address != 0x06004000 ||
-            tracks.size() != 21 ||
-            !std::all_of(tracks.begin() + 1, tracks.end(), [](const auto &track) {
-                return track.type == saturnllr::TrackType::audio;
-            }))
-            throw std::runtime_error("Expected the North American Sonic R MK-81800 V1.000 pressing");
-        const auto boot = disc.first_read_file();
-        if (boot.name != "0.BIN;1" || boot.size > 0x06100000 - header.first_read_address)
-            throw std::runtime_error("Unexpected Sonic R first-read file");
+        const auto boot = sonic_r_first_read(disc, header);
 
         // Prove that each track is readable at its indexed start and end.
         for (const auto &track : tracks) {

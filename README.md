@@ -27,10 +27,15 @@ running game, as described in the engine's catalog instructions.
 Configure `SATURNLLR_BIOS` and the engine's private catalog inputs for a strict
 build. The `sonic-r-runtime` target builds the `sonic-r` executable. It runs
 from the original firmware reset vector with the CUE mounted. Build with
-`SATURNLLR_DESKTOP=ON` to open a normal window and use a controller or keyboard.
+`SATURNLLR_DESKTOP=ON` for a window, controller input, and the recomp-ui launcher.
+Open `sonic-r` to select the original BIOS and CUE. The launcher defaults to
+**Fit to screen** under Video. This extends the playfield on wider windows and
+keeps the original viewport for flat screens. Select **Original (4:3)** to
+keep the native viewport during races. The launcher saves your choice.
 
 ```sh
 cmake --build build --config Release --target sonic-r-runtime
+build/saturnllr/sonic-r
 build/saturnllr/sonic-r path/to/mpr-17933.bin --window --disc path/to/sonic-r.cue --battery sonic-r.battery
 ```
 
@@ -46,3 +51,8 @@ All profiles use the original disc and firmware through the pinned engine.
 For automated captures, use `--frames N` in place of `--window`, with
 `--capture-every` and `--audio`. Add `--frame-times path/to/frames.csv` to
 compose every headless frame and record its elapsed time.
+
+For private QA, build with `SONIC_R_ASSISTED_QA=ON` and `SONIC_R_RECOMP_UI=OFF`.
+This builds `sonic-r-qa`. `tools/qa_courses.py` uses a fresh output directory
+for captures and battery data. Its optional `--assisted` switch moves the player
+to a final-lap approach and leaves the actual finish and result to the game.

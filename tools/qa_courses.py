@@ -1,0 +1,107 @@
+"""Run distinct Saturn Sonic R course and mode cases in a new isolated folder."""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+
+COURSES = ("resort-island", "radical-city", "regal-ruin", "reactive-factory", "radiant-emerald")
+SETUP = ((759, 9, 0x1000), (781, 9, 0x0400), (945, 9, 0x4000), (967, 8, 0x0400))
+
+
+def menu_pulses(course, mode, cold_battery):
+    presses = list(SETUP if cold_battery else ())
+    presses.extend(((2450, 12, 0x0800), (2650, 12, 0x0400)))
+    if mode != "grand-prix":
+        presses.append((2850, 12, 0x8000))
+    if mode.startswith("versus-"):
+        presses.append((2900, 12, 0x8000))
+    presses.append((2950, 12, 0x0400))
+    if mode.startswith("time-"):
+        options = ("time-normal", "time-reverse", "time-balloon", "time-tag")
+        presses.extend((3020 + 45 * i, 12, 0x8000) for i in range(options.index(mode)))
+    presses.append((3200, 12, 0x0400))
+    if mode.startswith("time-") and mode != "time-balloon":
+        presses.append((3335, 12, 0x0400))
+    presses.extend((3450 + 45 * i, 12, 0x8000) for i in range(course))
+    presses.extend(((3700, 12, 0x0400), (4600, 250, 0x0100), (4900, 36, 0x4100)))
+    return presses
+
+
+def run_case(args, course, battery):
+    folder = args.output / f"{COURSES[course]}-{args.mode}"
+    folder.mkdir()
+    frames = folder / "frames"
+    frames.mkdir()
+    cold_battery = not battery.exists()
+    command = [
+        str(args.runner), str(args.bios), "--frames", str(args.frames), "--disc", str(args.disc),
+        "--battery", str(battery), "--capture-every", "120", str(frames),
+        "--frame", str(folder / "final.ppm"), "--trace-cd", "--audio", str(folder / "audio.wav"),
+        "--dump-low-ram", str(folder / "low.bin"), "--dump-high-ram", str(folder / "high.bin"),
+        "--dump-sound-ram", str(folder / "sound.bin"), "--dump-scu-dsp", str(folder / "scu.dsp"),
+    ]
+    if args.assisted:
+        command.append("--qa-assisted-finish")
+    if args.record_misses:
+        command.extend(("--record-sh2-misses", str(folder / "sh2-misses.csv")))
+    if args.fit_size:
+        command.extend(("--fit-size", *args.fit_size))
+    for start, duration, bits in menu_pulses(course, args.mode, cold_battery):
+        command.extend(("--pad", f"{start}:{duration}:{bits:04x}"))
+    if args.mode.startswith("versus-"):
+        command.extend(("--pad2", "3230:12:8000", "--pad2", "3310:12:0400", "--pad2", "4630:180:8100"))
+    (folder / "args.json").write_text(json.dumps(command, indent=2), encoding="utf-8")
+    with (folder / "run.txt").open("wb") as log:
+        result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
+    output = (folder / "run.txt").read_text(encoding="utf-8", errors="replace")
+    counters = re.findall(r"\binterpreted=(\d+)", output)
+    outcome = {
+        "course_requested": COURSES[course],
+        "mode_requested": args.mode,
+        "exit_code": result.returncode,
+        "last_frame": re.findall(r"^frames=(\d+)", output, re.M),
+        "capture_failures": re.findall(r"\bfailed_captures=(\d+)", output),
+        "interpreted": [int(n) for n in counters],
+        "guest_finish": re.findall(r"^QA guest finish .*$", output, re.M),
+    }
+    print(json.dumps(outcome), flush=True)
+    return outcome
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("runner", type=Path)
+    parser.add_argument("bios", type=Path)
+    parser.add_argument("disc", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--mode", choices=("grand-prix", "time-normal", "time-reverse", "time-balloon", "time-tag",
+                                           "versus-normal", "versus-balloon"),
+                        default="grand-prix")
+    parser.add_argument("--course", action="append", choices=COURSES)
+    parser.add_argument("--frames", type=int, default=9600)
+    parser.add_argument("--seed", type=Path, help="Copy known test progress to the new folder")
+    parser.add_argument("--fit-size", nargs=2, metavar=("WIDTH", "HEIGHT"))
+    parser.add_argument("--assisted", action="store_true", help="Use the separate assisted QA runner")
+    parser.add_argument("--record-misses", action="store_true", help="Use the separate SH-2 diagnostic build")
+    parser.add_argument("--carry-progress", action="store_true", help="Carry only this audit's battery between cases")
+    args = parser.parse_args()
+    if args.frames <= 0 or (args.assisted and args.mode != "grand-prix"):
+        parser.error("frames must be positive, and the finish assist requires Grand Prix")
+    args.output = args.output.resolve()
+    args.output.mkdir()
+    summary = args.output / "summary.ndjson"
+    for name in dict.fromkeys(args.course or COURSES):
+        course = COURSES.index(name)
+        battery = args.output / ("qa.battery" if args.carry_progress else f"{name}.battery")
+        if args.seed and not battery.exists():
+            shutil.copyfile(args.seed, battery)
+        with summary.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(run_case(args, course, battery)) + "\n")
+
+
+if __name__ == "__main__":
+    main()

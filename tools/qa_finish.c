@@ -1,0 +1,76 @@
+#include "saturnllr/machine.h"
+
+#include <inttypes.h>
+#include <stdio.h>
+#include <string.h>
+
+/* MK-81800 V1.000 race state. This file is linked only into the QA runner. */
+enum {
+    RACERS = 0xb3d8, RACER_SIZE = 0x1d0, TIMER = 0x52, PLACEMENT = 0x5c,
+    LAP = 0x5e, OPPONENTS = 4, APPROACH = 48, POSE_BYTES = 0x68,
+};
+
+static unsigned read_word(const uint8_t *p)
+{
+    return (unsigned)p[0] << 8 | p[1];
+}
+
+static void copy_pose(uint8_t *player, const uint8_t *pose)
+{
+    memcpy(player, pose, 0x18);               /* Position and heading. */
+    memcpy(player + 0x20, pose + 0x20, 0x30); /* Previous pose and momentum. */
+    memcpy(player + 0x60, pose + 0x60, 8);   /* Course segment. */
+}
+
+bool saturn_title_qa_finished(SaturnMachine *machine)
+{
+    static uint8_t poses[APPROACH][OPPONENTS][POSE_BYTES];
+    static unsigned last_lap[OPPONENTS];
+    static unsigned history;
+    static bool assisted;
+    static uint64_t finished_at, last_relocation;
+
+    const uint64_t frame = saturn_machine_frame_count(machine);
+    if (finished_at)
+        return frame - finished_at >= 720;
+    if (frame < 4100)
+        return false;
+
+    size_t bytes;
+    const uint8_t *ram = saturn_machine_high_ram(machine, &bytes);
+    if (!ram || bytes < RACERS + (OPPONENTS + 1) * RACER_SIZE)
+        return false;
+    const uint8_t *player = ram + RACERS;
+    const unsigned lap = read_word(player + LAP);
+    const unsigned timer = read_word(player + TIMER);
+    if (assisted && lap == 3) {
+        printf("QA guest finish frame=%" PRIu64 " placement=%u\n", frame, read_word(player + PLACEMENT));
+        finished_at = frame;
+    }
+    if (assisted || timer < 120 || lap > 1)
+        return false;
+
+    const unsigned slot = history % APPROACH;
+    const bool follow = history >= APPROACH && timer >= 360 && frame - last_relocation >= 360 && lap == 0;
+    for (unsigned i = 0; i < OPPONENTS; ++i) {
+        const uint8_t *racer = player + RACER_SIZE * (i + 1);
+        const unsigned current_lap = read_word(racer + LAP);
+        if (history >= APPROACH && last_lap[i] == 0 && current_lap == 1 && !assisted) {
+            uint8_t *destination = (uint8_t *)player;
+            copy_pose(destination, poses[slot][i]);
+            destination[LAP] = 0;
+            destination[LAP + 1] = 2;
+            assisted = true;
+            printf("QA moved to the final approach at frame=%" PRIu64 " using racer=%u\n", frame, i + 1);
+        } else if (follow && i == 0 && current_lap == 0 &&
+                   memcmp(player, poses[slot][0], 12) != 0) {
+            copy_pose((uint8_t *)player, poses[slot][0]);
+            last_relocation = frame;
+            printf("QA moved along the course at frame=%" PRIu64 " using racer 1\n", frame);
+        }
+        memcpy(poses[slot][i], racer, POSE_BYTES);
+        last_lap[i] = current_lap;
+    }
+    ++history;
+    return false;
+}
