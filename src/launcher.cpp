@@ -171,7 +171,6 @@ int open_launcher(int argc, char **argv)
     }
     const std::string settings_path = (folder / "launcher-settings.txt").u8string();
     const std::string ui_config_path = (folder / "config.ini").u8string();
-    const std::string keybinds_path = (folder / "keybinds.ini").u8string();
     if (battery.empty()) battery = (folder / "Sonic R.battery").u8string();
     Preferences prefs = read_preferences(settings_path);
     if (prefs.bios.empty()) prefs.bios = initial_bios;
@@ -201,7 +200,6 @@ int open_launcher(int argc, char **argv)
     game.disc_verify = verify_disc;
     game.boxart_path = "assets/img/sonic-r-cover.png";
     game.config_path = ui_config_path.c_str();
-    game.keybinds_path = keybinds_path.c_str();
     game.host_persists_paths = 1;
     game.linear_filter_hidden = 1;
 
