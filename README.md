@@ -28,10 +28,10 @@ Configure `SATURNLLR_BIOS` and the engine's private catalog inputs for a strict
 build. The `sonic-r-runtime` target builds the `sonic-r` executable. It runs
 from the original firmware reset vector with the CUE mounted. Build with
 `SATURNLLR_DESKTOP=ON` for a window, controller input, and the recomp-ui launcher.
-Open `sonic-r` to select the original BIOS and CUE. The launcher defaults to
-**Fit to screen** in Settings under Display. This extends the playfield on wider
-windows and keeps the original proportions in narrower windows. Select **Original (4:3)** to
-keep the native viewport during races. The launcher saves your choice.
+Open `sonic-r` to select the original BIOS and CUE. Under **Mods → Presentation**,
+**Adaptive Fit to Screen** is enabled by default. Turn it off for the original
+4:3 viewport. The controller area lets you assign a keyboard or gamepad to each
+player and remap their controls. The launcher saves these choices in the game profile.
 
 ```sh
 cmake --build build --config Release --target sonic-r-runtime

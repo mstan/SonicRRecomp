@@ -1,4 +1,5 @@
 #include "launcher_profile.h"
+#include "desktop.h"
 #include "retail_disc.h"
 #include "sha256.h"
 
@@ -22,11 +23,15 @@ namespace fs = std::filesystem;
 
 struct Preferences {
     std::string bios, disc;
-    int aspect = 1;
+    bool widescreen = true;
     int scale = 3;
     int fullscreen = 0;
     int volume = 100;
     int skip_launcher = 0;
+    bool input_saved = false;
+    SaturnDesktopInput input[SATURN_INPUT_PORTS];
+
+    Preferences() { saturn_desktop_default_input(input); }
 };
 
 Preferences read_preferences(const std::string &path)
@@ -36,11 +41,27 @@ Preferences read_preferences(const std::string &path)
     for (std::string key; input >> key;) {
         if (key == "bios") input >> std::quoted(prefs.bios);
         else if (key == "disc") input >> std::quoted(prefs.disc);
-        else if (key == "aspect") input >> prefs.aspect;
+        else if (key == "aspect") {
+            int value = 1;
+            if (input >> value) prefs.widescreen = value > 0;
+        }
         else if (key == "scale") input >> prefs.scale;
         else if (key == "fullscreen") input >> prefs.fullscreen;
         else if (key == "volume") input >> prefs.volume;
         else if (key == "skip_launcher") input >> prefs.skip_launcher;
+        else if (key == "controller1" || key == "controller2") {
+            SaturnDesktopInput &port = prefs.input[key == "controller1" ? 0 : 1];
+            std::string guid;
+            input >> port.source >> port.deadzone >> port.order >> std::quoted(guid);
+            for (int &keycode : port.keys) input >> keycode;
+            for (int &binding : port.pad) input >> binding;
+            port.source = std::clamp(port.source, int(SATURN_INPUT_NONE), int(SATURN_INPUT_GAMEPAD));
+            port.deadzone = std::clamp(port.deadzone, 0, 100);
+            port.order = std::max(port.order, 1u);
+            if (guid.size() == sizeof(port.guid) - 1)
+                std::memcpy(port.guid, guid.c_str(), sizeof(port.guid));
+            prefs.input_saved |= bool(input);
+        }
         else input.ignore(4096, '\n');
     }
     return prefs;
@@ -51,14 +72,107 @@ bool write_preferences(const std::string &path, const Preferences &prefs)
     const std::string temporary = path + "." + std::to_string(SDL_GetPerformanceCounter()) + ".tmp";
     std::ofstream output(fs::u8path(temporary), std::ios::trunc);
     output << "bios " << std::quoted(prefs.bios) << "\ndisc " << std::quoted(prefs.disc)
-           << "\naspect " << prefs.aspect << "\nscale " << prefs.scale
+           << "\naspect " << prefs.widescreen << "\nscale " << prefs.scale
            << "\nfullscreen " << prefs.fullscreen << "\nvolume " << prefs.volume
            << "\nskip_launcher " << prefs.skip_launcher << '\n';
+    for (unsigned i = 0; i < SATURN_INPUT_PORTS; ++i) {
+        const SaturnDesktopInput &port = prefs.input[i];
+        output << "controller" << i + 1 << ' ' << port.source << ' ' << port.deadzone
+               << ' ' << port.order << ' ' << std::quoted(port.guid);
+        for (int keycode : port.keys) output << ' ' << keycode;
+        for (int binding : port.pad) output << ' ' << binding;
+        output << '\n';
+    }
     output.close();
     if (output && SDL_RenamePath(temporary.c_str(), path.c_str()))
         return true;
     SDL_RemovePath(temporary.c_str());
     return false;
+}
+
+constexpr char widescreen_package[] = "widescreen";
+constexpr char widescreen_feature[] = "adaptive-fit";
+constexpr char widescreen_description[] = "Show more of the race as the window widens. Turn off for the original 4:3 view.";
+
+int presentation_count(void *) { return 1; }
+
+int presentation_package(void *context, int index, RecompLauncherCModPackage *out)
+{
+    if (!out || index != 0) return 0;
+    *out = {};
+    std::snprintf(out->id, sizeof(out->id), "%s", widescreen_package);
+    std::snprintf(out->name, sizeof(out->name), "Widescreen");
+    std::snprintf(out->version, sizeof(out->version), "1");
+    std::snprintf(out->description, sizeof(out->description), "%s", widescreen_description);
+    out->enabled = static_cast<Preferences *>(context)->widescreen;
+    return 1;
+}
+
+int presentation_feature(void *context, int index, RecompLauncherCModFeature *out)
+{
+    if (!out || index != 0) return 0;
+    *out = {};
+    std::snprintf(out->id, sizeof(out->id), "%s", widescreen_feature);
+    std::snprintf(out->package_id, sizeof(out->package_id), "%s", widescreen_package);
+    std::snprintf(out->package_name, sizeof(out->package_name), "Widescreen");
+    std::snprintf(out->package_version, sizeof(out->package_version), "1");
+    std::snprintf(out->name, sizeof(out->name), "Adaptive Fit to Screen");
+    std::snprintf(out->group, sizeof(out->group), "Presentation");
+    std::snprintf(out->description, sizeof(out->description), "%s", widescreen_description);
+    out->enabled = static_cast<Preferences *>(context)->widescreen;
+    return 1;
+}
+
+int enable_widescreen(void *context, const char *package, int enabled)
+{
+    if (!package || std::strcmp(package, widescreen_package)) return 0;
+    static_cast<Preferences *>(context)->widescreen = enabled != 0;
+    return 1;
+}
+
+int enable_presentation_feature(void *context, const char *package, const char *feature, int enabled)
+{
+    return feature && !std::strcmp(feature, widescreen_feature) && enable_widescreen(context, package, enabled);
+}
+
+void launcher_input(RecompLauncherCSettings &settings, const SaturnDesktopInput input[2])
+{
+    uint32_t selected[SATURN_INPUT_PORTS];
+    saturn_desktop_find_gamepads(input, selected);
+    for (unsigned i = 0; i < SATURN_INPUT_PORTS; ++i) {
+        settings.player_src[i] = input[i].source;
+        settings.deadzone[i] = input[i].deadzone;
+        std::copy_n(input[i].keys, SATURN_INPUT_BUTTONS, settings.player_key_bind[i]);
+        std::copy_n(input[i].pad, SATURN_INPUT_BUTTONS, settings.player_pad_bind[i]);
+        std::snprintf(settings.player_gamepad_guid[i], sizeof(settings.player_gamepad_guid[i]), "%s", input[i].guid);
+        settings.player_gamepad_instance[i] = selected[i] ? selected[i] + 1 : 0;
+    }
+}
+
+void save_input(Preferences &prefs, const RecompLauncherCSettings &settings)
+{
+    for (unsigned i = 0; i < SATURN_INPUT_PORTS; ++i) {
+        SaturnDesktopInput &port = prefs.input[i];
+        port.source = settings.player_src[i];
+        port.deadzone = std::clamp(settings.deadzone[i], 0, 100);
+        std::copy_n(settings.player_key_bind[i], SATURN_INPUT_BUTTONS, port.keys);
+        std::copy_n(settings.player_pad_bind[i], SATURN_INPUT_BUTTONS, port.pad);
+        if (port.source != SATURN_INPUT_GAMEPAD) {
+            port.guid[0] = '\0';
+            port.order = 1;
+            port.instance = 0;
+            continue;
+        }
+        const char *guid = settings.player_gamepad_guid[i];
+        if (std::strcmp(port.guid, guid)) {
+            std::snprintf(port.guid, sizeof(port.guid), "%.32s", guid);
+            port.order = 1;
+        }
+        const uint32_t instance = settings.player_gamepad_instance[i];
+        port.instance = 0;
+        if (instance) saturn_desktop_remember_gamepad(&port, instance - 1);
+    }
+    prefs.input_saved = true;
 }
 
 int verify_bios(void *, const char *path, const char *, RecompLauncherCBiosVerify *result)
@@ -123,11 +237,11 @@ int play_game(const char *exe, const Preferences &prefs, const std::string &batt
         "--battery", battery, "--window-scale", std::to_string(std::clamp(prefs.scale, 1, 8)),
         "--fullscreen", std::to_string(std::clamp(prefs.fullscreen, 0, 2)),
         "--volume", std::to_string(std::clamp(prefs.volume, 0, 100))};
-    if (prefs.aspect != 0) arguments.emplace_back("--fit-to-screen");
+    if (prefs.widescreen) arguments.emplace_back("--fit-to-screen");
     std::vector<char *> native;
     for (auto &argument : arguments) native.push_back(argument.data());
     native.push_back(nullptr);
-    return saturn_runner_main((int)arguments.size(), native.data());
+    return saturn_runner_with_input((int)arguments.size(), native.data(), prefs.input_saved ? prefs.input : nullptr);
 }
 
 int open_launcher(int argc, char **argv, int option_start, bool force_launcher)
@@ -178,23 +292,54 @@ int open_launcher(int argc, char **argv, int option_start, bool force_launcher)
     if (!force_launcher && prefs.skip_launcher && ready_to_play(prefs))
         return play_game(argv[0], prefs, battery);
 
+    SDL_SetMainReady();
+    const bool pads_ready = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    recomp_launcher_set_preserve_sdl(pads_ready);
+    if (pads_ready && !prefs.input_saved) {
+        int count;
+        SDL_JoystickID *ids = SDL_GetGamepads(&count);
+        for (int i = 0; ids && i < count && i < SATURN_INPUT_PORTS; ++i)
+            if (saturn_desktop_remember_gamepad(&prefs.input[i], ids[i]))
+                prefs.input[i].source = SATURN_INPUT_GAMEPAD;
+        SDL_free(ids);
+    }
+
     RecompLauncherCSettings settings{};
-    settings.aspect_index = std::clamp(prefs.aspect, 0, 1);
     settings.window_scale = std::clamp(prefs.scale, 1, 8);
     settings.fullscreen = std::clamp(prefs.fullscreen, 0, 2);
     settings.volume = std::clamp(prefs.volume, 0, 100);
     settings.skip_launcher = prefs.skip_launcher != 0;
     std::snprintf(settings.bios_path, sizeof(settings.bios_path), "%s", prefs.bios.c_str());
+    launcher_input(settings, prefs.input);
+    RecompLauncherCSettings defaults = settings;
+    SaturnDesktopInput input_defaults[SATURN_INPUT_PORTS];
+    saturn_desktop_default_input(input_defaults);
+    for (unsigned i = 0; i < SATURN_INPUT_PORTS; ++i) {
+        std::copy_n(input_defaults[i].keys, SATURN_INPUT_BUTTONS, defaults.player_key_bind[i]);
+        std::copy_n(input_defaults[i].pad, SATURN_INPUT_BUTTONS, defaults.player_pad_bind[i]);
+        defaults.deadzone[i] = input_defaults[i].deadzone;
+    }
+    defaults.window_scale = 3;
+    defaults.fullscreen = 0;
+    defaults.volume = 100;
+    defaults.skip_launcher = 0;
 
-    static const char *const aspects[] = {"Original (4:3)", "Fit to screen"};
+    RecompLauncherCModProvider mods{};
+    mods.ctx = &prefs;
+    mods.package_count = presentation_count;
+    mods.package_get = presentation_package;
+    mods.set_enabled = enable_widescreen;
+    mods.feature_count = presentation_count;
+    mods.feature_get = presentation_feature;
+    mods.feature_enable = enable_presentation_feature;
+
     RecompLauncherCGameInfo game{};
     launcher_profile_apply("saturn", &game);
     game.name = "Sonic R";
     game.region = "North America";
-    game.widescreen_supported = 1;
-    game.aspect_labels = aspects;
-    game.num_aspect_labels = 2;
-    game.aspect_mask = 3;
+    game.mods = &mods;
+    game.settings_bindings = 1;
+    game.default_settings = &defaults;
     game.bios_name = "Sega Saturn BIOS";
     game.bios_verify_for_rom = verify_bios;
     game.disc_verify = verify_disc;
@@ -206,23 +351,28 @@ int open_launcher(int argc, char **argv, int option_start, bool force_launcher)
     char selected[4096] = {};
     const int result = recomp_launcher_run_window(game.name, &settings, &game, nullptr,
                                                   prefs.disc.c_str(), selected, sizeof(selected));
+    recomp_launcher_set_preserve_sdl(0);
     if (result != RECOMP_LAUNCHER_RESULT_LAUNCH && result != RECOMP_LAUNCHER_RESULT_QUIT) {
+        if (pads_ready) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         std::fputs("The Sonic R launcher could not open.\n", stderr);
         return 2;
     }
     prefs.bios = settings.bios_path;
     if (result == RECOMP_LAUNCHER_RESULT_LAUNCH) prefs.disc = selected;
-    prefs.aspect = settings.aspect_index;
+    save_input(prefs, settings);
     prefs.scale = settings.window_scale;
     prefs.fullscreen = settings.fullscreen;
     prefs.volume = settings.volume;
     prefs.skip_launcher = settings.skip_launcher != 0;
     if (!write_preferences(settings_path, prefs))
         std::fprintf(stderr, "Could not save Sonic R launcher settings at %s.\n", settings_path.c_str());
-    if (result == RECOMP_LAUNCHER_RESULT_QUIT)
+    if (result == RECOMP_LAUNCHER_RESULT_QUIT) {
+        if (pads_ready) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         return 0;
+    }
 
     if (!ready_to_play(prefs)) {
+        if (pads_ready) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         std::fputs("Sonic R needs its verified Saturn BIOS and retail CUE before Play.\n", stderr);
         return 2;
     }
