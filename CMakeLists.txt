@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(SonicRRecomp LANGUAGES C CXX)
 
+include(CTest)
+
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/saturnllr/CMakeLists.txt")
     message(FATAL_ERROR "Initialize the saturnllr engine and its SH-2 submodule.")
 endif()

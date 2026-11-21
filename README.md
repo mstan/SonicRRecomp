@@ -30,7 +30,7 @@ from the original firmware reset vector with the CUE mounted. Build with
 `SATURNLLR_DESKTOP=ON` for a window, controller input, and the recomp-ui launcher.
 Open `sonic-r` to select the original BIOS and CUE. The launcher defaults to
 **Fit to screen** under Video. This extends the playfield on wider windows and
-keeps the original viewport for flat screens. Select **Original (4:3)** to
+keeps the original proportions in narrower windows. Select **Original (4:3)** to
 keep the native viewport during races. The launcher saves your choice.
 
 ```sh
@@ -54,5 +54,10 @@ compose every headless frame and record its elapsed time.
 
 For private QA, build with `SONIC_R_ASSISTED_QA=ON` and `SONIC_R_RECOMP_UI=OFF`.
 This builds `sonic-r-qa`. `tools/qa_courses.py` uses a fresh output directory
-for captures and battery data. Its optional `--assisted` switch moves the player
-to a final-lap approach and leaves the actual finish and result to the game.
+for captures and battery data. `--assisted` moves the player to a final-lap
+approach, or to the live runners in Tag. `--rival` seeds the qualifying token
+count and shortens the challenge race. `--ending` takes the exit from Radiant
+Emerald's results screen and requires an isolated unlock seed. The game handles
+collisions, finish placement, and progression on these routes. Use
+`--record-misses` with a build configured with `SATURNLLR_SH2_DIAGNOSTIC_FALLBACK`
+to log any live instruction that lacks compiled code.
