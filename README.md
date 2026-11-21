@@ -35,8 +35,12 @@ build/saturnllr/sonic-r path/to/mpr-17933.bin --window --disc path/to/sonic-r.cu
 ```
 
 For a portable build, enable the engine's `SATURNLLR_SH2_INTERPRETER` and
-`SATURNLLR_M68K_FALLBACK` options. To select the native slave capture-wait
-provider, configure a separate strict build with `SATURNLLR_FRT_WAIT_HLE=ON`.
+`SATURNLLR_M68K_FALLBACK` options. For the optimized native build, start with
+the strict catalog settings in a separate build directory and enable
+`SATURNLLR_FRT_WAIT_HLE` and `SATURNLLR_INDEXED_NATIVE_DISPATCH`. The scheduler
+parks the slave during its capture wait, and the dispatch index resolves the
+compiled code against the live instruction word.
+
 All profiles use the original disc and firmware through the pinned engine.
 
 For automated captures, use `--frames N` in place of `--window`, with
