@@ -22,7 +22,23 @@ static void copy_pose(uint8_t *player, const uint8_t *pose)
     memcpy(player + 0x60, pose + 0x60, 8);   /* Course segment. */
 }
 
-bool saturn_title_qa_finished(SaturnMachine *machine)
+static bool tag_opponents(const uint8_t *player, uint64_t frame)
+{
+    static uint64_t last_tag_attempt;
+    static unsigned opponent = 1;
+    if (opponent > OPPONENTS)
+        return frame - last_tag_attempt >= 420;
+    if (read_word(player + TIMER) >= 300 && frame - last_tag_attempt >= 90) {
+        const uint8_t *target = player + RACER_SIZE * opponent;
+        copy_pose((uint8_t *)player, target);
+        printf("QA moved alongside tag target %u at frame=%" PRIu64 "\n", opponent, frame);
+        ++opponent;
+        last_tag_attempt = frame;
+    }
+    return false;
+}
+
+bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
 {
     static uint8_t poses[APPROACH][OPPONENTS][POSE_BYTES];
     static unsigned last_lap[OPPONENTS];
@@ -41,6 +57,8 @@ bool saturn_title_qa_finished(SaturnMachine *machine)
     if (!ram || bytes < RACERS + (OPPONENTS + 1) * RACER_SIZE)
         return false;
     const uint8_t *player = ram + RACERS;
+    if (strcmp(scenario, "tag") == 0)
+        return tag_opponents(player, frame);
     const unsigned lap = read_word(player + LAP);
     const unsigned timer = read_word(player + TIMER);
     if (assisted && lap == 3) {

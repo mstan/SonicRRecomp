@@ -47,7 +47,7 @@ def run_case(args, course, battery):
         "--dump-sound-ram", str(folder / "sound.bin"), "--dump-scu-dsp", str(folder / "scu.dsp"),
     ]
     if args.assisted:
-        command.append("--qa-assisted-finish")
+        command.append("--qa-assisted-tag" if args.mode == "time-tag" else "--qa-assisted-finish")
     if args.record_misses:
         command.extend(("--record-sh2-misses", str(folder / "sh2-misses.csv")))
     if args.fit_size:
@@ -91,8 +91,8 @@ def main():
     parser.add_argument("--record-misses", action="store_true", help="Use the separate SH-2 diagnostic build")
     parser.add_argument("--carry-progress", action="store_true", help="Carry only this audit's battery between cases")
     args = parser.parse_args()
-    if args.frames <= 0 or (args.assisted and args.mode != "grand-prix"):
-        parser.error("frames must be positive, and the finish assist requires Grand Prix")
+    if args.frames <= 0 or (args.assisted and args.mode not in ("grand-prix", "time-tag")):
+        parser.error("frames must be positive, and assisted QA requires Grand Prix or Time Attack Tag")
     args.output = args.output.resolve()
     args.output.mkdir()
     summary = args.output / "summary.ndjson"
