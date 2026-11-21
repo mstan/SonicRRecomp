@@ -48,6 +48,8 @@ def run_case(args, course, battery):
     ]
     if args.assisted:
         command.append("--qa-assisted-tag" if args.mode == "time-tag" else "--qa-assisted-finish")
+    if args.rival:
+        command.append("--qa-assisted-rival")
     if args.record_misses:
         command.extend(("--record-sh2-misses", str(folder / "sh2-misses.csv")))
     if args.fit_size:
@@ -88,11 +90,14 @@ def main():
     parser.add_argument("--seed", type=Path, help="Copy known test progress to the new folder")
     parser.add_argument("--fit-size", nargs=2, metavar=("WIDTH", "HEIGHT"))
     parser.add_argument("--assisted", action="store_true", help="Use the separate assisted QA runner")
+    parser.add_argument("--rival", action="store_true", help="Force the qualifying tokens and instant rival result")
     parser.add_argument("--record-misses", action="store_true", help="Use the separate SH-2 diagnostic build")
     parser.add_argument("--carry-progress", action="store_true", help="Carry only this audit's battery between cases")
     args = parser.parse_args()
     if args.frames <= 0 or (args.assisted and args.mode not in ("grand-prix", "time-tag")):
         parser.error("frames must be positive, and assisted QA requires Grand Prix or Time Attack Tag")
+    if args.rival and (args.assisted or args.mode != "grand-prix"):
+        parser.error("the rival scenario runs separately from a Grand Prix start")
     args.output = args.output.resolve()
     args.output.mkdir()
     summary = args.output / "summary.ndjson"

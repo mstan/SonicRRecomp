@@ -8,6 +8,7 @@
 enum {
     RACERS = 0xb3d8, RACER_SIZE = 0x1d0, TIMER = 0x52, PLACEMENT = 0x5c,
     LAP = 0x5e, OPPONENTS = 4, APPROACH = 48, POSE_BYTES = 0x68,
+    SONIC_TOKENS = 0xbd5e,
 };
 
 static unsigned read_word(const uint8_t *p)
@@ -38,6 +39,42 @@ static bool tag_opponents(const uint8_t *player, uint64_t frame)
     return false;
 }
 
+static bool force_rival_results(SaturnMachine *machine, uint8_t *ram, uint64_t frame)
+{
+    static uint64_t qualifying_race, rival_race;
+    uint16_t backgrounds;
+    saturn_machine_peek_vdp2_register(machine, 0x020, &backgrounds);
+    const bool on_track = (backgrounds & 0x10) != 0;
+    uint8_t *player = ram + RACERS;
+    const unsigned timer = read_word(player + TIMER);
+
+    if (!qualifying_race && on_track && timer >= 180 && timer < 240 && read_word(player + LAP) == 0) {
+        qualifying_race = frame;
+        printf("QA forced five tokens and a qualifying result at frame=%" PRIu64 "\n", frame);
+    } else if (qualifying_race && !rival_race && frame - qualifying_race >= 120 &&
+               on_track && timer >= 60 && timer < 120 && read_word(player + LAP) == 0) {
+        rival_race = frame;
+        printf("QA forced the rival result at frame=%" PRIu64 "\n", frame);
+    }
+    const bool force_qualifier = qualifying_race && frame - qualifying_race < 12;
+    const bool force_rival = rival_race && frame - rival_race < 12;
+    if (force_qualifier && on_track) {
+        ram[SONIC_TOKENS] = 0;
+        ram[SONIC_TOKENS + 1] = 5;
+    }
+    if ((force_qualifier || force_rival) && on_track) {
+        player[PLACEMENT] = 0;
+        player[PLACEMENT + 1] = 1;
+        player[LAP] = 0;
+        player[LAP + 1] = 3;
+    }
+    if (qualifying_race && !rival_race && frame - qualifying_race > 180) {
+        const bool confirm = !on_track && (frame - qualifying_race) % 120 < 10;
+        saturn_machine_set_digital_pad(machine, 1, true, confirm ? SATURN_PAD_A : 0);
+    }
+    return rival_race && frame - rival_race >= 900;
+}
+
 bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
 {
     static uint8_t poses[APPROACH][OPPONENTS][POSE_BYTES];
@@ -60,6 +97,8 @@ bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
     const uint8_t *player = ram + RACERS;
     if (strcmp(scenario, "tag") == 0)
         return tag_opponents(player, frame);
+    if (strcmp(scenario, "rival") == 0)
+        return force_rival_results(machine, (uint8_t *)ram, frame);
     const unsigned lap = read_word(player + LAP);
     const unsigned timer = read_word(player + TIMER);
     if (assisted && lap == 3) {
