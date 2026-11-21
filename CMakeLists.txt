@@ -27,8 +27,10 @@ endif()
 # Called in the directory that owns the runtime target so launcher assets can be staged on link.
 function(saturnllr_configure_consumer target)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME sonic-r)
-    target_compile_definitions(${target} PRIVATE SATURNLLR_TITLE_NAME="Sonic R" SATURNLLR_REQUIRE_DISC
-        SATURNLLR_WIDE_SIDE_LAYERS=0x14)
+    target_compile_definitions(${target} PRIVATE SATURNLLR_TITLE_NAME="Sonic R" SATURNLLR_REQUIRE_DISC)
+    # NBG0 carries the sky, RBG0 carries the terrain, and NBG2 carries the HUD.
+    set_property(SOURCE runner/bios.c runner/desktop.c APPEND PROPERTY COMPILE_DEFINITIONS
+        SATURNLLR_WIDE_SIDE_LAYERS=0x11)
     if(SONIC_R_ASSISTED_QA)
         target_sources(${target} PRIVATE "${sonic_r_source_dir}/tools/qa_finish.c")
         target_compile_definitions(${target} PRIVATE SATURNLLR_TITLE_QA)
