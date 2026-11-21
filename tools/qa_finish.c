@@ -8,7 +8,7 @@
 enum {
     RACERS = 0xb3d8, RACER_SIZE = 0x1d0, TIMER = 0x52, PLACEMENT = 0x5c,
     LAP = 0x5e, OPPONENTS = 4, APPROACH = 48, POSE_BYTES = 0x68,
-    SONIC_TOKENS = 0xbd5e,
+    SONIC_TOKENS = 0xbd5e, SELECTED_RACER = 0xb1a0,
 };
 
 static unsigned read_word(const uint8_t *p)
@@ -67,13 +67,22 @@ bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
     static uint64_t finished_at, last_relocation;
 
     const uint64_t frame = saturn_machine_frame_count(machine);
-    if (frame < 4100)
+    const bool super_sonic = strcmp(scenario, "super-sonic") == 0;
+    if (frame < 4100 && !(super_sonic && frame == 4050))
         return false;
 
     size_t bytes;
     uint8_t *ram = (uint8_t *)saturn_machine_high_ram(machine, &bytes);
     if (!ram || bytes < SONIC_TOKENS + 2)
         return false;
+    if (super_sonic) {
+        if (frame == 4050) {
+            /* The driver menu has closed and course confirmation is next. */
+            ram[SELECTED_RACER + 3] = 9;
+            printf("QA selected Super Sonic before course confirmation at frame=%" PRIu64 "\n", frame);
+        }
+        return false;
+    }
     uint8_t *player = ram + RACERS;
     if (strcmp(scenario, "tag") == 0)
         return tag_opponents(player, frame);

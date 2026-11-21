@@ -27,18 +27,16 @@ def menu_pulses(course, mode, cold_battery, character):
     if mode == "versus-balloon":
         presses.append((3120, 12, 0x8000))
     select_character = character != "sonic"
-    if character == "super-sonic":
-        presses.append((3100, 12, 0x1000))
-    elif select_character:
-        presses.extend((3100 + 45 * i, 12, 0x8000) for i in range(ROSTER.index(character)))
-    presses.append((3550 if select_character else 3200, 12, 0x0400))
+    if select_character and character != "super-sonic":
+        presses.extend((3200 + 45 * i, 12, 0x8000) for i in range(ROSTER.index(character)))
+    presses.append((3650 if select_character else 3200, 12, 0x0400))
     if mode.startswith(("time-", "versus-")):
         presses.append((3335, 12, 0x0400))
-    selection = 3750 if select_character else 3450
+    selection = 3850 if select_character else 3450
     presses.extend((selection + 45 * i, 12, 0x8000) for i in range(course))
-    presses.extend(((4000 if select_character else 3700, 12, 0x0400),
-                    (5000 if select_character else 4600, 250, 0x0100),
-                    (5300 if select_character else 4900, 36, 0x4100)))
+    presses.extend(((4100 if select_character else 3700, 12, 0x0400),
+                    (5100 if select_character else 4600, 250, 0x0100),
+                    (5400 if select_character else 4900, 36, 0x4100)))
     return presses
 
 
@@ -61,6 +59,8 @@ def run_case(args, course, battery):
         command.append("--qa-assisted-rival")
     if args.ending:
         command.append("--qa-assisted-ending")
+    if args.character == "super-sonic":
+        command.append("--qa-assisted-super-sonic")
     if args.record_misses:
         command.extend(("--record-sh2-misses", str(folder / "sh2-misses.csv")))
     if args.fit_size:
@@ -120,6 +120,8 @@ def main():
         parser.error("the character shortcut requires the Grand Prix character menu")
     if args.character not in ROSTER[:5] and not args.seed:
         parser.error("a secret racer requires an isolated unlock seed")
+    if args.character == "super-sonic" and (args.assisted or args.rival or args.ending):
+        parser.error("run the Super Sonic character assist as a separate case")
     args.output = args.output.resolve()
     args.output.mkdir()
     summary = args.output / "summary.ndjson"
