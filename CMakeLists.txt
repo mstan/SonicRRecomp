@@ -31,6 +31,8 @@ endif()
 function(saturnllr_configure_consumer target)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME sonic-r)
     target_compile_definitions(${target} PRIVATE SATURNLLR_TITLE_NAME="Sonic R" SATURNLLR_REQUIRE_DISC)
+    target_sources(${target} PRIVATE "${sonic_r_source_dir}/src/widescreen.c")
+    target_compile_definitions(${target} PRIVATE SATURNLLR_TITLE_NATIVE_CATALOG=sonic_r_widescreen_catalog)
     # NBG0 carries the sky, RBG0 carries the terrain, and NBG2 carries the HUD.
     set_property(SOURCE runner/bios.c runner/desktop.c APPEND PROPERTY COMPILE_DEFINITIONS
         SATURNLLR_WIDE_SIDE_LAYERS=0x11)
