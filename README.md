@@ -20,8 +20,25 @@ the ISO 9660 extent. The destination must be a new directory. Keep disc images,
 firmware and generated code outside Git.
 
 The shared `sh2-aot` tool accepts those images at guest bases `0x06002000`
-and `0x06004000`, respectively. These catalogs are inputs to the native
-handoff once the original BIOS reaches it.
+and `0x06004000`. The original BIOS and Initial Program install the corresponding
+bytes at runtime. The additional native overlays and sound driver come from the
+running game, as described in the engine's catalog instructions.
 
-The engine is in firmware bring-up. The consumer currently verifies and
-prepares the owned inputs for the future retail boot path.
+Configure `SATURNLLR_BIOS` and the engine's private catalog inputs for a strict
+build. The `sonic-r-runtime` target builds the `sonic-r` executable. It runs
+from the original firmware reset vector with the CUE mounted. Build with
+`SATURNLLR_DESKTOP=ON` to open a normal window and use a controller or keyboard.
+
+```sh
+cmake --build build --config Release --target sonic-r-runtime
+build/saturnllr/sonic-r path/to/mpr-17933.bin --window --disc path/to/sonic-r.cue --battery sonic-r.battery
+```
+
+For a portable build, enable the engine's `SATURNLLR_SH2_INTERPRETER` and
+`SATURNLLR_M68K_FALLBACK` options. To select the native slave capture-wait
+provider, configure a separate strict build with `SATURNLLR_FRT_WAIT_HLE=ON`.
+All profiles use the original disc and firmware through the pinned engine.
+
+For automated captures, use `--frames N` in place of `--window`, with
+`--capture-every` and `--audio`. Add `--frame-times path/to/frames.csv` to
+compose every headless frame and record its elapsed time.
