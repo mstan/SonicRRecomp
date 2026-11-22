@@ -24,6 +24,14 @@ and `0x06004000`. The original BIOS and Initial Program install the correspondin
 bytes at runtime. The additional native overlays and sound driver come from the
 running game, as described in the engine's catalog instructions.
 
+When generating the MK-81800 V1.000 first-read function module with
+`saturnllr/tools/function-inputs.py`, include `--follow-static` and pass
+`--relative-jump-table 0x0602d6d2:10`,
+`--relative-jump-table 0x0602c448:6`, and
+`--relative-jump-table 0x060368bc:32`. These preserve the dispatch targets for
+all racers and unlock states, including paths absent from the supplied
+execution maps.
+
 Configure `SATURNLLR_BIOS` and the engine's private catalog inputs for a strict
 build. The `sonic-r-runtime` target builds the `sonic-r` executable. It runs
 from the original firmware reset vector with the CUE mounted. Build with
@@ -32,6 +40,13 @@ Open `sonic-r` to select the original BIOS and CUE. Under **Mods → Presentatio
 **Adaptive Fit to Screen** is enabled by default. Turn it off for the original
 4:3 viewport. The controller area lets you assign a keyboard or gamepad to each
 player and remap their controls. The launcher saves these choices in the game profile.
+
+GPU builds also offer **Frame Interpolation** and **Supersampling** in the
+**Presentation** section of Mods. Frame Interpolation is off by default. It
+offers targets up to 360 FPS and adds up to one field of display latency.
+Supersampling starts at 2x and offers 4x, 8x, and 16x samples per pixel.
+The window size is independent of the supersampled raster. The output rate
+depends on the GPU and display.
 
 ```sh
 cmake --build build --config Release --target sonic-r-runtime

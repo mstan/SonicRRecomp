@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -21,10 +22,17 @@ namespace {
 
 namespace fs = std::filesystem;
 
+constexpr int refresh_rates[] = {90, 120, 144, 165, 180, 240, 360};
+constexpr int sample_counts[] = {2, 4, 8, 16};
+
 struct Preferences {
     std::string bios, disc;
     bool widescreen = true;
     bool diagnostics = true;
+    bool interpolation = false;
+    bool supersampling = true;
+    int target_fps = 120;
+    int samples = 2;
     int scale = 3;
     int fullscreen = 0;
     int volume = 100;
@@ -50,6 +58,10 @@ Preferences read_preferences(const std::string &path)
             int value = 1;
             if (input >> value) prefs.diagnostics = value > 0;
         }
+        else if (key == "interpolation") input >> prefs.interpolation;
+        else if (key == "supersampling") input >> prefs.supersampling;
+        else if (key == "target_fps") input >> prefs.target_fps;
+        else if (key == "samples") input >> prefs.samples;
         else if (key == "scale") input >> prefs.scale;
         else if (key == "fullscreen") input >> prefs.fullscreen;
         else if (key == "volume") input >> prefs.volume;
@@ -69,6 +81,10 @@ Preferences read_preferences(const std::string &path)
         }
         else input.ignore(4096, '\n');
     }
+    if (std::find(std::begin(refresh_rates), std::end(refresh_rates), prefs.target_fps) == std::end(refresh_rates))
+        prefs.target_fps = 120;
+    if (std::find(std::begin(sample_counts), std::end(sample_counts), prefs.samples) == std::end(sample_counts))
+        prefs.samples = 2;
     return prefs;
 }
 
@@ -78,6 +94,8 @@ bool write_preferences(const std::string &path, const Preferences &prefs)
     std::ofstream output(fs::u8path(temporary), std::ios::trunc);
     output << "bios " << std::quoted(prefs.bios) << "\ndisc " << std::quoted(prefs.disc)
            << "\naspect " << prefs.widescreen << "\ndiagnostics " << prefs.diagnostics << "\nscale " << prefs.scale
+           << "\ninterpolation " << prefs.interpolation << "\ntarget_fps " << prefs.target_fps
+           << "\nsupersampling " << prefs.supersampling << "\nsamples " << prefs.samples
            << "\nfullscreen " << prefs.fullscreen << "\nvolume " << prefs.volume
            << "\nskip_launcher " << prefs.skip_launcher << '\n';
     for (unsigned i = 0; i < SATURN_INPUT_PORTS; ++i) {
@@ -95,16 +113,40 @@ bool write_preferences(const std::string &path, const Preferences &prefs)
     return false;
 }
 
+struct ModChoice {
+    const char *id, *label, *suffix;
+    int Preferences::*value;
+    int initial;
+    const int *choices;
+    int count;
+};
+
 struct LauncherMod {
     const char *package, *feature, *package_name, *name, *group, *description;
     bool Preferences::*enabled;
+    const ModChoice *option = nullptr;
 };
+
+#ifdef SATURNLLR_GPU_VIDEO
+constexpr ModChoice fps_option{"rate", "Target frame rate", " FPS", &Preferences::target_fps, 120,
+                               refresh_rates, std::size(refresh_rates)};
+constexpr ModChoice sampling_option{"samples", "Samples per pixel", "x", &Preferences::samples, 2,
+                                    sample_counts, std::size(sample_counts)};
+#endif
 
 constexpr LauncherMod launcher_mods[] = {
     {"widescreen", "adaptive-fit", "Widescreen", "Adaptive Fit to Screen", "Presentation",
      "Show more of the race as the window widens. Turn off for the original 4:3 view.", &Preferences::widescreen},
     {"diagnostics", "record-gameplay", "Diagnostics", "Diagnostics", "Diagnostics",
      "Save a replayable session with controller input, display changes, and a copy of your starting Saturn save.", &Preferences::diagnostics},
+#ifdef SATURNLLR_GPU_VIDEO
+    {"frame-interpolation", "interpolation", "Frame Interpolation", "Frame Interpolation", "Presentation",
+     "Generate motion-interpolated frames between Saturn fields. Adds up to one field of display latency.",
+     &Preferences::interpolation, &fps_option},
+    {"supersampling", "supersampling", "Supersampling", "Supersampling", "Presentation",
+     "Render multiple samples per pixel and average them to smooth edges. Higher settings use more GPU time.",
+     &Preferences::supersampling, &sampling_option},
+#endif
 };
 
 int mod_count(void *) { return sizeof(launcher_mods) / sizeof(*launcher_mods); }
@@ -135,15 +177,64 @@ int mod_feature(void *context, int index, RecompLauncherCModFeature *out)
     std::snprintf(out->group, sizeof(out->group), "%s", mod.group);
     std::snprintf(out->description, sizeof(out->description), "%s", mod.description);
     out->enabled = static_cast<Preferences *>(context)->*mod.enabled;
+    out->option_count = mod.option ? 1 : 0;
     return 1;
+}
+
+const LauncherMod *find_mod(const char *package, const char *feature)
+{
+    if (!package) return nullptr;
+    for (const LauncherMod &mod : launcher_mods) {
+        if (!std::strcmp(package, mod.package) && (!feature || !std::strcmp(feature, mod.feature)))
+            return &mod;
+    }
+    return nullptr;
 }
 
 int enable_mod(void *context, const char *package, const char *feature, int enabled)
 {
-    if (!package) return 0;
-    for (const LauncherMod &mod : launcher_mods) {
-        if (!std::strcmp(package, mod.package) && (!feature || !std::strcmp(feature, mod.feature))) {
-            static_cast<Preferences *>(context)->*mod.enabled = enabled != 0;
+    const LauncherMod *mod = find_mod(package, feature);
+    if (!mod) return 0;
+    static_cast<Preferences *>(context)->*mod->enabled = enabled != 0;
+    return 1;
+}
+
+int mod_option(void *context, const char *package, const char *feature, int index, RecompLauncherCModOption *out)
+{
+    const LauncherMod *mod = find_mod(package, feature);
+    if (!mod || !mod->option || index != 0 || !out) return 0;
+    const ModChoice &option = *mod->option;
+    *out = {};
+    std::snprintf(out->id, sizeof(out->id), "%s", option.id);
+    std::snprintf(out->label, sizeof(out->label), "%s", option.label);
+    std::snprintf(out->value, sizeof(out->value), "%d", static_cast<Preferences *>(context)->*option.value);
+    std::snprintf(out->default_value, sizeof(out->default_value), "%d", option.initial);
+    out->type = RECOMP_MOD_OPTION_CHOICE;
+    out->choice_count = option.count;
+    return 1;
+}
+
+int mod_choice(void *, const char *package, const char *feature, const char *id, int index, RecompLauncherCModChoice *out)
+{
+    const LauncherMod *mod = find_mod(package, feature);
+    if (!mod || !mod->option || !id || std::strcmp(id, mod->option->id) || !out ||
+        index < 0 || index >= mod->option->count)
+        return 0;
+    const int value = mod->option->choices[index];
+    *out = {};
+    std::snprintf(out->value, sizeof(out->value), "%d", value);
+    std::snprintf(out->label, sizeof(out->label), "%d%s", value, mod->option->suffix);
+    return 1;
+}
+
+int mod_set_option(void *context, const char *package, const char *feature, const char *id, const char *value)
+{
+    const LauncherMod *mod = find_mod(package, feature);
+    if (!mod || !mod->option || !id || !value || std::strcmp(id, mod->option->id)) return 0;
+    const ModChoice &option = *mod->option;
+    for (int i = 0; i < option.count; ++i) {
+        if (std::to_string(option.choices[i]) == value) {
+            static_cast<Preferences *>(context)->*option.value = option.choices[i];
             return 1;
         }
     }
@@ -263,6 +354,16 @@ int play_game(const char *exe, const Preferences &prefs, const std::string &batt
         "--fullscreen", std::to_string(std::clamp(prefs.fullscreen, 0, 2)),
         "--volume", std::to_string(std::clamp(prefs.volume, 0, 100))};
     if (prefs.widescreen) arguments.emplace_back("--fit-to-screen");
+#ifdef SATURNLLR_GPU_VIDEO
+    if (prefs.supersampling) {
+        arguments.emplace_back("--supersampling");
+        arguments.emplace_back(std::to_string(prefs.samples));
+    }
+    if (prefs.interpolation) {
+        arguments.emplace_back("--interpolation-fps");
+        arguments.emplace_back(std::to_string(prefs.target_fps));
+    }
+#endif
     if (prefs.diagnostics) {
         const fs::path recordings = profile / "diagnostics";
         const fs::path session = recordings / ("session-" + std::to_string(SDL_GetPerformanceCounter()));
@@ -371,6 +472,9 @@ int open_launcher(int argc, char **argv, int option_start, bool force_launcher)
     mods.feature_count = mod_count;
     mods.feature_get = mod_feature;
     mods.feature_enable = enable_mod_feature;
+    mods.feature_option_get = mod_option;
+    mods.feature_choice_get = mod_choice;
+    mods.feature_set_option = mod_set_option;
 
     RecompLauncherCGameInfo game{};
     launcher_profile_apply("saturn", &game);
