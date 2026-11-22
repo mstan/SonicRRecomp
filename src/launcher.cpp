@@ -103,8 +103,8 @@ struct LauncherMod {
 constexpr LauncherMod launcher_mods[] = {
     {"widescreen", "adaptive-fit", "Widescreen", "Adaptive Fit to Screen", "Presentation",
      "Show more of the race as the window widens. Turn off for the original 4:3 view.", &Preferences::widescreen},
-    {"diagnostics", "record-gameplay", "Gameplay Diagnostics", "Record Gameplay", "Diagnostics",
-     "Save controller input and frame timing to the local Sonic R profile.", &Preferences::diagnostics},
+    {"diagnostics", "record-gameplay", "Diagnostics", "Diagnostics", "Diagnostics",
+     "Save a replayable session with controller input, display changes, and a copy of your starting Saturn save.", &Preferences::diagnostics},
 };
 
 int mod_count(void *) { return sizeof(launcher_mods) / sizeof(*launcher_mods); }
@@ -269,8 +269,8 @@ int play_game(const char *exe, const Preferences &prefs, const std::string &batt
         std::error_code error;
         fs::create_directories(recordings, error);
         if (!error && fs::create_directory(session, error)) {
-            arguments.emplace_back("--record-pad-reads");
-            arguments.emplace_back((session / "input.csv").u8string());
+            arguments.emplace_back("--record-diagnostic");
+            arguments.emplace_back(session.u8string());
             arguments.emplace_back("--perf");
             arguments.emplace_back((session / "frame-timing.json").u8string());
         } else {

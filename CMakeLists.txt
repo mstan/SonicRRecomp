@@ -45,6 +45,8 @@ function(saturnllr_configure_consumer target)
     # NBG0 carries the sky, RBG0 carries the terrain, and NBG2 carries the HUD.
     set_property(SOURCE runner/bios.c runner/desktop.c runner/gpu_video.c APPEND PROPERTY COMPILE_DEFINITIONS
         SATURNLLR_WIDE_SIDE_LAYERS=0x11)
+    set_property(SOURCE runner/bios.c APPEND PROPERTY COMPILE_DEFINITIONS
+        SATURNLLR_TITLE_WIDE_HUD=sonic_r_wide_hud SATURNLLR_TITLE_WIDE_QUAD_X)
     if(SONIC_R_ASSISTED_QA)
         target_sources(${target} PRIVATE "${sonic_r_source_dir}/tools/qa_finish.c")
         set_property(SOURCE runner/bios.c APPEND PROPERTY COMPILE_DEFINITIONS SATURNLLR_TITLE_QA)

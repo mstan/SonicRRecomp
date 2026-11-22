@@ -1,7 +1,7 @@
 [submodule "saturnllr"]
 	path = saturnllr
-	url = ../saturnllr
+	url = ../saturnllr.git
 [submodule "recomp-ui"]
 	path = recomp-ui
-	url = ../recomp-ui
-	branch = saturn-launcher-theme
+	url = ../SonicRRecomp.git
+	branch = deps/recomp-ui-saturn

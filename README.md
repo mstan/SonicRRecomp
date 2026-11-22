@@ -8,7 +8,7 @@ Use a local copy of the North American disc, MK-81800 V1.000. The input tool
 expects the mixed-mode CUE with its data and audio tracks.
 
 ```sh
-git -c protocol.file.allow=always submodule update --init --recursive
+git submodule update --init --recursive
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build build --config Release --target sonic-r-inputs sh2_aot
 sonic-r-inputs path/to/sonic-r.cue
@@ -51,6 +51,20 @@ All profiles use the original disc and firmware through the pinned engine.
 For automated captures, use `--frames N` in place of `--window`, with
 `--capture-every` and `--audio`. Add `--frame-times path/to/frames.csv` to
 compose every headless frame and record its elapsed time.
+
+**Diagnostics** in recomp-ui's **Mods** page is on by default. Sessions in
+the local game's `diagnostics/` directory contain controller polls, viewport
+sizes, frame timing, and a copy of the starting Saturn battery. Keep the session
+together and share it only with people who should receive that save data.
+
+Replay with the original build, BIOS, and disc. Use the field number in
+`viewport.csv` to capture a particular frame. The runner reads the copied
+battery and leaves the profile alone. With `--capture-every`, use
+`--capture-from` to start a sequence of captures at the field you want to inspect.
+
+```sh
+sonic-r path/to/mpr-17933.bin --frames 3720 --disc path/to/sonic-r.cue --replay-diagnostic path/to/session --frame race.ppm
+```
 
 For private QA, build with `SONIC_R_ASSISTED_QA=ON` and `SONIC_R_RECOMP_UI=OFF`.
 This builds `sonic-r-qa`. `tools/qa_courses.py` uses a fresh output directory

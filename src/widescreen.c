@@ -5,6 +5,41 @@
 #include "widescreen_functions.h"
 #endif
 
+static bool vdp2_register_is(const SaturnMachine *machine, unsigned reg, uint16_t expected)
+{
+    uint16_t value;
+    return saturn_machine_peek_vdp2_register(machine, reg, &value) && value == expected;
+}
+
+const SaturnWideHudLayout *sonic_r_wide_hud(const SaturnMachine *machine)
+{
+    static const SaturnWideHudLayout race = {.layer = 2, .count = 5, .regions = {
+        {16, 8, 96, 24, -1},   /* Rings and ring count */
+        {16, 40, 80, 160, -1}, /* Position portraits and labels */
+        {16, 200, 64, 216, -1}, /* Tokens */
+        {264, 8, 336, 56, 1},  /* Race and lap times */
+        {248, 136, 344, 216, 1} /* Course map and markers */
+    }};
+    unsigned native_width;
+    if (!saturn_machine_wide_margin(machine, &native_width) || native_width != 352 ||
+        !vdp2_register_is(machine, 0x034, 0xc000) || !vdp2_register_is(machine, 0x048, 0x0101) ||
+        !vdp2_register_is(machine, 0x090, 0) || !vdp2_register_is(machine, 0x092, 0))
+        return NULL;
+
+    /* The full-width race uses a fixed course map tile grid. The game blanks
+       the RINGS label when it flashes, and timing text can change independently. */
+    size_t bytes;
+    const uint8_t *vram = saturn_machine_vdp2_vram(machine, &bytes);
+    const unsigned map = 0x2000 + (17 * 64 + 31) * 2;
+    static const uint8_t map_tiles[] = {0xd5, 0x80, 0xd5, 0x81, 0xd5, 0x82};
+    if (bytes < map + sizeof(map_tiles))
+        return NULL;
+    for (unsigned i = 0; i < sizeof(map_tiles); ++i)
+        if (vram[map + i] != map_tiles[i])
+            return NULL;
+    return &race;
+}
+
 static Sh2StepResult test_track_sector(Sh2Context *context)
 {
     return sh2_op_t(context, saturn_sh2_wide_frustum(context,
