@@ -34,12 +34,20 @@ function(saturnllr_configure_consumer target)
     target_compile_definitions(${target} PRIVATE SATURNLLR_TITLE_NAME="Sonic R" SATURNLLR_REQUIRE_DISC)
     target_sources(${target} PRIVATE "${sonic_r_source_dir}/src/widescreen.c")
     target_compile_definitions(${target} PRIVATE SATURNLLR_TITLE_NATIVE_CATALOG=sonic_r_widescreen_catalog)
+    if(SATURNLLR_CPU STREQUAL "function")
+        foreach(module IN LISTS SATURNLLR_FUNCTION_MODULES)
+            if(module MATCHES "^sonic_first_read=(.+)$")
+                set_property(SOURCE "${CMAKE_MATCH_1}" APPEND PROPERTY COMPILE_DEFINITIONS
+                    "SH2_FUNCTION_BINDINGS_HEADER=\"${sonic_r_source_dir}/src/function_bindings.h\"")
+            endif()
+        endforeach()
+    endif()
     # NBG0 carries the sky, RBG0 carries the terrain, and NBG2 carries the HUD.
-    set_property(SOURCE runner/bios.c runner/desktop.c APPEND PROPERTY COMPILE_DEFINITIONS
+    set_property(SOURCE runner/bios.c runner/desktop.c runner/gpu_video.c APPEND PROPERTY COMPILE_DEFINITIONS
         SATURNLLR_WIDE_SIDE_LAYERS=0x11)
     if(SONIC_R_ASSISTED_QA)
         target_sources(${target} PRIVATE "${sonic_r_source_dir}/tools/qa_finish.c")
-        target_compile_definitions(${target} PRIVATE SATURNLLR_TITLE_QA)
+        set_property(SOURCE runner/bios.c APPEND PROPERTY COMPILE_DEFINITIONS SATURNLLR_TITLE_QA)
         set_target_properties(${target} PROPERTIES OUTPUT_NAME sonic-r-qa)
     endif()
     if(SONIC_R_RECOMP_UI)

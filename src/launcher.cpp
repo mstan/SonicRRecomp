@@ -24,6 +24,7 @@ namespace fs = std::filesystem;
 struct Preferences {
     std::string bios, disc;
     bool widescreen = true;
+    bool diagnostics = true;
     int scale = 3;
     int fullscreen = 0;
     int volume = 100;
@@ -44,6 +45,10 @@ Preferences read_preferences(const std::string &path)
         else if (key == "aspect") {
             int value = 1;
             if (input >> value) prefs.widescreen = value > 0;
+        }
+        else if (key == "diagnostics") {
+            int value = 1;
+            if (input >> value) prefs.diagnostics = value > 0;
         }
         else if (key == "scale") input >> prefs.scale;
         else if (key == "fullscreen") input >> prefs.fullscreen;
@@ -72,7 +77,7 @@ bool write_preferences(const std::string &path, const Preferences &prefs)
     const std::string temporary = path + "." + std::to_string(SDL_GetPerformanceCounter()) + ".tmp";
     std::ofstream output(fs::u8path(temporary), std::ios::trunc);
     output << "bios " << std::quoted(prefs.bios) << "\ndisc " << std::quoted(prefs.disc)
-           << "\naspect " << prefs.widescreen << "\nscale " << prefs.scale
+           << "\naspect " << prefs.widescreen << "\ndiagnostics " << prefs.diagnostics << "\nscale " << prefs.scale
            << "\nfullscreen " << prefs.fullscreen << "\nvolume " << prefs.volume
            << "\nskip_launcher " << prefs.skip_launcher << '\n';
     for (unsigned i = 0; i < SATURN_INPUT_PORTS; ++i) {
@@ -90,49 +95,69 @@ bool write_preferences(const std::string &path, const Preferences &prefs)
     return false;
 }
 
-constexpr char widescreen_package[] = "widescreen";
-constexpr char widescreen_feature[] = "adaptive-fit";
-constexpr char widescreen_description[] = "Show more of the race as the window widens. Turn off for the original 4:3 view.";
+struct LauncherMod {
+    const char *package, *feature, *package_name, *name, *group, *description;
+    bool Preferences::*enabled;
+};
 
-int presentation_count(void *) { return 1; }
+constexpr LauncherMod launcher_mods[] = {
+    {"widescreen", "adaptive-fit", "Widescreen", "Adaptive Fit to Screen", "Presentation",
+     "Show more of the race as the window widens. Turn off for the original 4:3 view.", &Preferences::widescreen},
+    {"diagnostics", "record-gameplay", "Gameplay Diagnostics", "Record Gameplay", "Diagnostics",
+     "Save controller input and frame timing to the local Sonic R profile.", &Preferences::diagnostics},
+};
 
-int presentation_package(void *context, int index, RecompLauncherCModPackage *out)
+int mod_count(void *) { return sizeof(launcher_mods) / sizeof(*launcher_mods); }
+
+int mod_package(void *context, int index, RecompLauncherCModPackage *out)
 {
-    if (!out || index != 0) return 0;
+    if (!out || index < 0 || index >= mod_count(context)) return 0;
+    const LauncherMod &mod = launcher_mods[index];
     *out = {};
-    std::snprintf(out->id, sizeof(out->id), "%s", widescreen_package);
-    std::snprintf(out->name, sizeof(out->name), "Widescreen");
+    std::snprintf(out->id, sizeof(out->id), "%s", mod.package);
+    std::snprintf(out->name, sizeof(out->name), "%s", mod.package_name);
     std::snprintf(out->version, sizeof(out->version), "1");
-    std::snprintf(out->description, sizeof(out->description), "%s", widescreen_description);
-    out->enabled = static_cast<Preferences *>(context)->widescreen;
+    std::snprintf(out->description, sizeof(out->description), "%s", mod.description);
+    out->enabled = static_cast<Preferences *>(context)->*mod.enabled;
     return 1;
 }
 
-int presentation_feature(void *context, int index, RecompLauncherCModFeature *out)
+int mod_feature(void *context, int index, RecompLauncherCModFeature *out)
 {
-    if (!out || index != 0) return 0;
+    if (!out || index < 0 || index >= mod_count(context)) return 0;
+    const LauncherMod &mod = launcher_mods[index];
     *out = {};
-    std::snprintf(out->id, sizeof(out->id), "%s", widescreen_feature);
-    std::snprintf(out->package_id, sizeof(out->package_id), "%s", widescreen_package);
-    std::snprintf(out->package_name, sizeof(out->package_name), "Widescreen");
+    std::snprintf(out->id, sizeof(out->id), "%s", mod.feature);
+    std::snprintf(out->package_id, sizeof(out->package_id), "%s", mod.package);
+    std::snprintf(out->package_name, sizeof(out->package_name), "%s", mod.package_name);
     std::snprintf(out->package_version, sizeof(out->package_version), "1");
-    std::snprintf(out->name, sizeof(out->name), "Adaptive Fit to Screen");
-    std::snprintf(out->group, sizeof(out->group), "Presentation");
-    std::snprintf(out->description, sizeof(out->description), "%s", widescreen_description);
-    out->enabled = static_cast<Preferences *>(context)->widescreen;
+    std::snprintf(out->name, sizeof(out->name), "%s", mod.name);
+    std::snprintf(out->group, sizeof(out->group), "%s", mod.group);
+    std::snprintf(out->description, sizeof(out->description), "%s", mod.description);
+    out->enabled = static_cast<Preferences *>(context)->*mod.enabled;
     return 1;
 }
 
-int enable_widescreen(void *context, const char *package, int enabled)
+int enable_mod(void *context, const char *package, const char *feature, int enabled)
 {
-    if (!package || std::strcmp(package, widescreen_package)) return 0;
-    static_cast<Preferences *>(context)->widescreen = enabled != 0;
-    return 1;
+    if (!package) return 0;
+    for (const LauncherMod &mod : launcher_mods) {
+        if (!std::strcmp(package, mod.package) && (!feature || !std::strcmp(feature, mod.feature))) {
+            static_cast<Preferences *>(context)->*mod.enabled = enabled != 0;
+            return 1;
+        }
+    }
+    return 0;
 }
 
-int enable_presentation_feature(void *context, const char *package, const char *feature, int enabled)
+int enable_mod_package(void *context, const char *package, int enabled)
 {
-    return feature && !std::strcmp(feature, widescreen_feature) && enable_widescreen(context, package, enabled);
+    return enable_mod(context, package, nullptr, enabled);
+}
+
+int enable_mod_feature(void *context, const char *package, const char *feature, int enabled)
+{
+    return feature && enable_mod(context, package, feature, enabled);
 }
 
 void launcher_input(RecompLauncherCSettings &settings, const SaturnDesktopInput input[2])
@@ -231,13 +256,27 @@ bool ready_to_play(const Preferences &prefs)
     return bios_result.ok && disc_result.verdict == 1;
 }
 
-int play_game(const char *exe, const Preferences &prefs, const std::string &battery)
+int play_game(const char *exe, const Preferences &prefs, const std::string &battery, const fs::path &profile)
 {
     std::vector<std::string> arguments = {exe, prefs.bios, "--window", "--disc", prefs.disc,
         "--battery", battery, "--window-scale", std::to_string(std::clamp(prefs.scale, 1, 8)),
         "--fullscreen", std::to_string(std::clamp(prefs.fullscreen, 0, 2)),
         "--volume", std::to_string(std::clamp(prefs.volume, 0, 100))};
     if (prefs.widescreen) arguments.emplace_back("--fit-to-screen");
+    if (prefs.diagnostics) {
+        const fs::path recordings = profile / "diagnostics";
+        const fs::path session = recordings / ("session-" + std::to_string(SDL_GetPerformanceCounter()));
+        std::error_code error;
+        fs::create_directories(recordings, error);
+        if (!error && fs::create_directory(session, error)) {
+            arguments.emplace_back("--record-pad-reads");
+            arguments.emplace_back((session / "input.csv").u8string());
+            arguments.emplace_back("--perf");
+            arguments.emplace_back((session / "frame-timing.json").u8string());
+        } else {
+            std::fputs("Could not create the Sonic R diagnostics recording directory.\n", stderr);
+        }
+    }
     std::vector<char *> native;
     for (auto &argument : arguments) native.push_back(argument.data());
     native.push_back(nullptr);
@@ -290,7 +329,7 @@ int open_launcher(int argc, char **argv, int option_start, bool force_launcher)
     if (prefs.bios.empty()) prefs.bios = initial_bios;
     if (prefs.disc.empty()) prefs.disc = initial_disc;
     if (!force_launcher && prefs.skip_launcher && ready_to_play(prefs))
-        return play_game(argv[0], prefs, battery);
+        return play_game(argv[0], prefs, battery, folder);
 
     SDL_SetMainReady();
     const bool pads_ready = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
@@ -326,12 +365,12 @@ int open_launcher(int argc, char **argv, int option_start, bool force_launcher)
 
     RecompLauncherCModProvider mods{};
     mods.ctx = &prefs;
-    mods.package_count = presentation_count;
-    mods.package_get = presentation_package;
-    mods.set_enabled = enable_widescreen;
-    mods.feature_count = presentation_count;
-    mods.feature_get = presentation_feature;
-    mods.feature_enable = enable_presentation_feature;
+    mods.package_count = mod_count;
+    mods.package_get = mod_package;
+    mods.set_enabled = enable_mod_package;
+    mods.feature_count = mod_count;
+    mods.feature_get = mod_feature;
+    mods.feature_enable = enable_mod_feature;
 
     RecompLauncherCGameInfo game{};
     launcher_profile_apply("saturn", &game);
@@ -376,7 +415,7 @@ int open_launcher(int argc, char **argv, int option_start, bool force_launcher)
         std::fputs("Sonic R needs its verified Saturn BIOS and retail CUE before Play.\n", stderr);
         return 2;
     }
-    return play_game(argv[0], prefs, battery);
+    return play_game(argv[0], prefs, battery, folder);
 }
 
 } // namespace

@@ -1,5 +1,9 @@
 #include "saturnllr/machine.h"
 #include "sh2_recomp/operations.h"
+#include "widescreen_sites.h"
+#ifdef SATURNLLR_FUNCTION_CPU
+#include "widescreen_functions.h"
+#endif
 
 static Sh2StepResult test_track_sector(Sh2Context *context)
 {
@@ -25,12 +29,8 @@ static Sh2StepResult compare_projected_x(Sh2Context *context, unsigned margin)
     const Sh2StepResult fetched = sh2_fetch16(context, &word);
     if (fetched != SH2_STEP_OK)
         return fetched;
-    margin <<= 16;
-    const uint32_t x = context->state.r[word >> 8 & 15] + margin;
-    const uint32_t limit = context->state.r[word >> 4 & 15] + 2 * margin;
-    /* The unsigned range test also rejects negative positions. Translating
-       both endpoints admits the extra pixels without wrapping the left edge. */
-    return sh2_op_t(context, (word & 15) == 2 ? x >= limit : x > limit);
+    const uint32_t *r = context->state.r;
+    return sh2_op_t(context, sonic_r_wide_projected_x(r[word >> 8 & 15], r[word >> 4 & 15], margin, (word & 15) == 2));
 }
 
 static Sh2StepResult test_projected_x(Sh2Context *context)
@@ -38,21 +38,25 @@ static Sh2StepResult test_projected_x(Sh2Context *context)
     return compare_projected_x(context, saturn_sh2_wide_margin(context));
 }
 
-static Sh2StepResult reject_track_span(Sh2Context *context)
+static bool track_span_outside(const uint32_t r[16], unsigned margin)
 {
-    const uint32_t *r = context->state.r;
-    const int32_t extension = (int32_t)saturn_sh2_wide_margin(context) << 16;
-    if (!extension)
-        return sh2_op_t(context, r[14] >= r[0]);
+    if (!margin)
+        return r[14] >= r[0];
     if (r[0] != (352u << 16))
-        return compare_projected_x(context, (unsigned)extension >> 16);
+        return sonic_r_wide_projected_x(r[14], r[0], margin, true);
 
     /* The other three X tests already missed. Opposite sides of the
        rectangle can still bound a polygon that crosses the whole viewport. */
+    const int32_t extension = (int32_t)margin << 16;
     const int32_t right = (int32_t)r[0] + extension;
     const int32_t a = (int32_t)r[13], b = (int32_t)r[2], c = (int32_t)r[11], d = (int32_t)r[14];
-    return sh2_op_t(context, (a < -extension && b < -extension && c < -extension && d < -extension) ||
-                             (a >= right && b >= right && c >= right && d >= right));
+    return (a < -extension && b < -extension && c < -extension && d < -extension) ||
+           (a >= right && b >= right && c >= right && d >= right);
+}
+
+static Sh2StepResult reject_track_span(Sh2Context *context)
+{
+    return sh2_op_t(context, track_span_outside(context->state.r, saturn_sh2_wide_margin(context)));
 }
 
 static bool wide_track_quad(const uint32_t r[16], int32_t extension)
@@ -92,52 +96,40 @@ static bool wide_track_quad(const uint32_t r[16], int32_t extension)
     return positive != negative;
 }
 
-static Sh2StepResult draw_wide_track_quad(Sh2Context *context)
+static uint32_t track_quad_target(const uint32_t r[16], unsigned margin)
 {
-    const uint32_t *r = context->state.r;
-    const int32_t extension = (int32_t)saturn_sh2_wide_margin(context) << 16;
+    const int32_t extension = (int32_t)margin << 16;
     /* 45ac emits the full quad. Other entries in this table reshape or
        drop it before VDP1 sees it. */
-    const uint32_t target = extension && r[0] != 0x060045ac && wide_track_quad(r, extension) ?
-                            0x060045ac : r[0];
-    return sh2_op_branch(context, target, true, true, false);
+    return extension && r[0] != 0x060045ac && wide_track_quad(r, extension) ? 0x060045ac : r[0];
 }
+
+static Sh2StepResult draw_wide_track_quad(Sh2Context *context)
+{
+    return sh2_op_branch(context, track_quad_target(context->state.r, saturn_sh2_wide_margin(context)),
+                        true, true, false);
+}
+
+#ifdef SATURNLLR_FUNCTION_CPU
+bool sonic_r_function_span_outside(const Sh2FunctionContext *context, const uint32_t r[16])
+{
+    return track_span_outside(r, saturn_function_wide_margin(context));
+}
+
+uint32_t sonic_r_function_track_target(const Sh2FunctionContext *context, const uint32_t r[16])
+{
+    return track_quad_target(r, saturn_function_wide_margin(context));
+}
+#endif
 
 /* MK-81800 V1.000 compares scaled depth with |camera X| minus a bounding
  * radius in the terrain and trackside lists, before projecting vertices. */
 static const Sh2NativeEntry widescreen_entries[] = {
-    {0x060041d2, 0x3347, test_track_sector},
-    {0x060043c6, 0x3202, test_projected_x},
-    {0x060043ca, 0x3b02, test_projected_x},
-    {0x060043ce, 0x3d02, test_projected_x},
-    {0x060043d2, 0x3e02, reject_track_span},
-    {0x060044aa, 0x3b02, test_projected_x},
-    {0x060044ae, 0x3d02, test_projected_x},
-    {0x060044b2, 0x3e02, test_projected_x},
-    {0x06004564, 0x402b, draw_wide_track_quad},
-    {0x06004ba8, 0x36b7, test_trackside_object},
-    {0x06005624, 0x3206, test_projected_x},
-    {0x06005628, 0x3b06, test_projected_x},
-    {0x0600562c, 0x3d06, test_projected_x},
-    {0x06005630, 0x3e06, test_projected_x},
-    {0x060056b2, 0x3b06, test_projected_x},
-    {0x060056b6, 0x3d06, test_projected_x},
-    {0x060056ba, 0x3e06, test_projected_x},
-    {0x06005d58, 0x3357, test_track_model},
-    {0x06005ece, 0x3206, test_projected_x},
-    {0x06005ed2, 0x3b06, test_projected_x},
-    {0x06005ed6, 0x3d06, test_projected_x},
-    {0x06005eda, 0x3e06, test_projected_x},
-    {0x06005f88, 0x3b06, test_projected_x},
-    {0x06005f8c, 0x3d06, test_projected_x},
-    {0x06005f90, 0x3e06, test_projected_x},
-    {0x06006360, 0x3206, test_projected_x},
-    {0x06006b08, 0x36b7, test_trackside_object},
-    {0x06006ce6, 0x36b7, test_trackside_object},
-    {0x06006f88, 0x36b7, test_trackside_object},
-    {0x0600722e, 0x36b7, test_trackside_object},
-    {0x060073d2, 0x36b7, test_trackside_object},
-    {0x06007554, 0x36b7, test_trackside_object},
+#define SONIC_R_CATALOG_TEST(pc, word, callback, kind) {pc, word, callback},
+#define SONIC_R_CATALOG_JUMP(pc, word) {pc, word, draw_wide_track_quad},
+    SONIC_R_WIDE_SITES(SONIC_R_CATALOG_TEST, SONIC_R_CATALOG_JUMP)
+#undef SONIC_R_CATALOG_TEST
+#undef SONIC_R_CATALOG_JUMP
 };
 
 const Sh2Catalog sonic_r_widescreen_catalog = {

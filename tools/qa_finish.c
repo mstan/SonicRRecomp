@@ -87,11 +87,12 @@ bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
     if (strcmp(scenario, "tag") == 0)
         return tag_opponents(player, frame);
     const bool rival = strcmp(scenario, "rival") == 0;
+    const bool ending = strcmp(scenario, "ending") == 0;
     const unsigned lap = read_word(player + LAP);
     const unsigned timer = read_word(player + TIMER);
     if (finished_at) {
         const uint64_t elapsed = frame - finished_at;
-        if (strcmp(scenario, "ending") == 0) {
+        if (ending) {
             leave_radiant_results(machine, elapsed);
             return false;
         }
@@ -132,7 +133,8 @@ bool saturn_title_qa_finished(SaturnMachine *machine, const char *scenario)
         return false;
 
     const unsigned slot = history % APPROACH;
-    const bool follow = history >= APPROACH && timer >= 360 && frame - last_relocation >= 360 && lap == 0;
+    const bool follow = !ending && history >= APPROACH && timer >= 360 &&
+                        frame - last_relocation >= 360 && lap == 0;
     for (unsigned i = 0; i < OPPONENTS; ++i) {
         const uint8_t *racer = player + RACER_SIZE * (i + 1);
         const unsigned current_lap = read_word(racer + LAP);
