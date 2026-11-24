@@ -54,8 +54,32 @@ static Sh2StepResult test_track_model(Sh2Context *context)
 
 static Sh2StepResult test_trackside_object(Sh2Context *context)
 {
+    const uint32_t *r = context->state.r;
+    return sh2_op_t(context, sonic_r_item_in_view(
+        (int32_t)r[6], (int32_t)r[11], (int32_t)r[0], saturn_sh2_wide_margin(context)));
+}
+
+static Sh2StepResult test_racer(Sh2Context *context)
+{
     return sh2_op_t(context, saturn_sh2_wide_frustum(context,
-        (int32_t)context->state.r[6], (int32_t)context->state.r[11]));
+        (int32_t)context->state.r[10], (int32_t)context->state.r[0]));
+}
+
+static Sh2StepResult test_item_range(Sh2Context *context)
+{
+    return sh2_op_t(context, (int32_t)context->state.r[0] <= SONIC_R_LAST_ITEM_DEPTH);
+}
+
+static Sh2StepResult test_fog_palette(Sh2Context *context)
+{
+    const uint32_t *r = context->state.r;
+    uint32_t control;
+    if (r[3] <= r[8])
+        return sh2_op_t(context, r[3] > r[11]);
+    const Sh2BusResult result = context->bus.read(context->user, r[5] - 2, 2, &control);
+    if (result != SH2_BUS_OK)
+        return result == SH2_BUS_WAIT ? SH2_STEP_WAIT : SH2_STEP_BUS_FAULT;
+    return sh2_op_t(context, !sonic_r_item_sprite(control));
 }
 
 static Sh2StepResult compare_projected_x(Sh2Context *context, unsigned margin)
@@ -73,17 +97,15 @@ static Sh2StepResult test_projected_x(Sh2Context *context)
     return compare_projected_x(context, saturn_sh2_wide_margin(context));
 }
 
-static bool track_span_outside(const uint32_t r[16], unsigned margin)
+static bool span_outside(const uint32_t r[16], unsigned margin, bool inclusive)
 {
-    if (!margin)
-        return r[14] >= r[0];
-    if (r[0] != (352u << 16))
-        return sonic_r_wide_projected_x(r[14], r[0], margin, true);
+    if (!margin || r[0] != (352u << 16))
+        return sonic_r_wide_projected_x(r[14], r[0], margin, inclusive);
 
     /* The other three X tests already missed. Opposite sides of the
        rectangle can still bound a polygon that crosses the whole viewport. */
     const int32_t extension = (int32_t)margin << 16;
-    const int32_t right = (int32_t)r[0] + extension;
+    const int32_t right = (int32_t)r[0] + extension + !inclusive;
     const int32_t a = (int32_t)r[13], b = (int32_t)r[2], c = (int32_t)r[11], d = (int32_t)r[14];
     return (a < -extension && b < -extension && c < -extension && d < -extension) ||
            (a >= right && b >= right && c >= right && d >= right);
@@ -91,7 +113,12 @@ static bool track_span_outside(const uint32_t r[16], unsigned margin)
 
 static Sh2StepResult reject_track_span(Sh2Context *context)
 {
-    return sh2_op_t(context, track_span_outside(context->state.r, saturn_sh2_wide_margin(context)));
+    return sh2_op_t(context, span_outside(context->state.r, saturn_sh2_wide_margin(context), true));
+}
+
+static Sh2StepResult reject_model_span(Sh2Context *context)
+{
+    return sh2_op_t(context, span_outside(context->state.r, saturn_sh2_wide_margin(context), false));
 }
 
 static bool wide_track_quad(const uint32_t r[16], int32_t extension)
@@ -146,9 +173,15 @@ static Sh2StepResult draw_wide_track_quad(Sh2Context *context)
 }
 
 #ifdef SATURNLLR_FUNCTION_CPU
-bool sonic_r_function_span_outside(const Sh2FunctionContext *context, const uint32_t r[16])
+bool sonic_r_function_fog_palette(const Sh2FunctionContext *context, uint32_t control_address)
 {
-    return track_span_outside(r, saturn_function_wide_margin(context));
+    uint32_t control;
+    return !sh2_function_mapped_read(context, control_address, 2, &control) || !sonic_r_item_sprite(control);
+}
+
+bool sonic_r_function_span_outside(const Sh2FunctionContext *context, const uint32_t r[16], bool inclusive)
+{
+    return span_outside(r, saturn_function_wide_margin(context), inclusive);
 }
 
 uint32_t sonic_r_function_track_target(const Sh2FunctionContext *context, const uint32_t r[16])

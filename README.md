@@ -30,7 +30,8 @@ When generating the MK-81800 V1.000 first-read function module with
 `--relative-jump-table 0x0602c448:6`, and
 `--relative-jump-table 0x060368bc:32`. These preserve the dispatch targets for
 all racers and unlock states, including paths absent from the supplied
-execution maps.
+execution maps. Regenerate the module with the pinned engine's
+`sh2-function-aot` to include the item draw-distance binding.
 
 Configure `SATURNLLR_BIOS` and the engine's private catalog inputs for a strict
 build. The `sonic-r-runtime` target builds the `sonic-r` executable. It runs
@@ -38,8 +39,10 @@ from the original firmware reset vector with the CUE mounted. Build with
 `SATURNLLR_DESKTOP=ON` for a window, controller input, and the recomp-ui launcher.
 Open `sonic-r` to select the original BIOS and CUE. Under **Mods → Presentation**,
 **Adaptive Fit to Screen** is enabled by default. Turn it off for the original
-4:3 viewport. The controller area lets you assign a keyboard or gamepad to each
-player and remap their controls. The launcher saves these choices in the game profile.
+4:3 viewport. Racer visibility follows the fitted viewport. Track pickups
+draw farther at every aspect ratio. The controller area lets you assign a keyboard
+or gamepad to each player and remap their controls. The launcher saves these
+choices in the game profile.
 
 GPU builds also offer **Frame Interpolation** and **Supersampling** in the
 **Presentation** section of Mods. Frame Interpolation is off by default. It
