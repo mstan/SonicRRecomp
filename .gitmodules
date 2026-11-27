@@ -3,5 +3,5 @@
 	url = ../saturnllr.git
 [submodule "recomp-ui"]
 	path = recomp-ui
-	url = ../SonicRRecomp.git
-	branch = deps/recomp-ui-saturn
+	url = https://github.com/RetroPortingToolKit/recomp-ui.git
+	branch = rollout/shared-cores-remaining-saturn-ui-65fce58

@@ -2,17 +2,20 @@
 #include "desktop.h"
 #include "retail_disc.h"
 #include "sha256.h"
+#include "recomp_persistence/atomic_file.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iterator>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -90,8 +93,7 @@ Preferences read_preferences(const std::string &path)
 
 bool write_preferences(const std::string &path, const Preferences &prefs)
 {
-    const std::string temporary = path + "." + std::to_string(SDL_GetPerformanceCounter()) + ".tmp";
-    std::ofstream output(fs::u8path(temporary), std::ios::trunc);
+    std::ostringstream output;
     output << "bios " << std::quoted(prefs.bios) << "\ndisc " << std::quoted(prefs.disc)
            << "\naspect " << prefs.widescreen << "\ndiagnostics " << prefs.diagnostics << "\nscale " << prefs.scale
            << "\ninterpolation " << prefs.interpolation << "\ntarget_fps " << prefs.target_fps
@@ -106,11 +108,18 @@ bool write_preferences(const std::string &path, const Preferences &prefs)
         for (int binding : port.pad) output << ' ' << binding;
         output << '\n';
     }
-    output.close();
-    if (output && SDL_RenamePath(temporary.c_str(), path.c_str()))
-        return true;
-    SDL_RemovePath(temporary.c_str());
-    return false;
+    std::string bytes = output.str();
+#ifdef _WIN32
+    // Match the previous Windows text-stream file bytes.
+    std::string native;
+    native.reserve(bytes.size());
+    for (char byte : bytes) {
+        if (byte == '\n') native += '\r';
+        native += byte;
+    }
+    bytes = std::move(native);
+#endif
+    return output && recomp_atomic_file_store(path.c_str(), bytes.data(), bytes.size());
 }
 
 struct ModChoice {
@@ -353,6 +362,12 @@ int play_game(const char *exe, const Preferences &prefs, const std::string &batt
         "--battery", battery, "--window-scale", std::to_string(std::clamp(prefs.scale, 1, 8)),
         "--fullscreen", std::to_string(std::clamp(prefs.fullscreen, 0, 2)),
         "--volume", std::to_string(std::clamp(prefs.volume, 0, 100))};
+    // Ephemeral native review controls do not change saved player preferences.
+    if (const char *port = std::getenv("SATURNLLR_REVIEW_PORT")) {
+        arguments.insert(arguments.end(), {"--perf-port", port, "--start-paused"});
+        if (const char *replay = std::getenv("SATURNLLR_REVIEW_REPLAY"))
+            arguments.insert(arguments.end(), {"--pad-replay", replay});
+    }
     if (prefs.widescreen) arguments.emplace_back("--fit-to-screen");
 #ifdef SATURNLLR_GPU_VIDEO
     if (prefs.supersampling) {
