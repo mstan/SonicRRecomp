@@ -19,6 +19,19 @@ reads the Initial Program from the system area and the first-read program from
 the ISO 9660 extent. The destination must be a new directory. Keep disc images,
 firmware and generated code outside Git.
 
+The extraction command delegates bounded MODE1 export to the pinned engine.
+Title admission remains shared with the launcher. Failed exports remove only
+the newly created output files; existing destinations and source images remain
+untouched.
+
+For Windows x64 releases, `tools/package_windows.py` delegates staging to the
+engine using `tools/release_windows.json`. Supply `--build-root`,
+`--runtime-dir`, `--runtime-notice`, `--provenance`, `--stage`, and optionally
+`--archive`. See `saturnllr/tools/release/README.md` for the exact build-record
+contract. The recipe retains Sonic R's executable, cover, Saturn controller
+artwork and complete launcher assets. It introduces no new runtime profile or
+player setup requirements.
+
 The shared `sh2-aot` tool accepts those images at guest bases `0x06002000`
 and `0x06004000`. The original BIOS and Initial Program install the corresponding
 bytes at runtime. The additional native overlays and sound driver come from the

@@ -1,32 +1,11 @@
 #include "retail_disc.h"
+#include "saturnllr/boot_export.h"
 
 #include <algorithm>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
-
-namespace {
-
-void extract(saturnllr::Disc &disc, uint32_t lba, uint32_t size,
-             const std::filesystem::path &path)
-{
-    std::ofstream output(path, std::ios::binary);
-    if (!output)
-        throw std::runtime_error("Cannot create boot input");
-    while (size) {
-        const auto sector = disc.read_mode1(lba++);
-        const auto length = std::min<size_t>(size, sector.size());
-        output.write(reinterpret_cast<const char *>(sector.data()), length);
-        size -= static_cast<uint32_t>(length);
-    }
-    output.close();
-    if (!output)
-        throw std::runtime_error("Could not write boot input");
-}
-
-} // namespace
 
 int main(int argc, char **argv)
 {
@@ -60,10 +39,7 @@ int main(int argc, char **argv)
 
         if (argc == 4) {
             const auto destination = std::filesystem::u8path(argv[3]);
-            if (!std::filesystem::create_directory(destination))
-                throw std::runtime_error("Boot input directory already exists");
-            extract(disc, 0, header.initial_program_size, destination / "initial-program.bin");
-            extract(disc, boot.lba, boot.size, destination / "first-read.bin");
+            saturnllr::export_boot_inputs(disc, header, boot, destination);
         }
     } catch (const std::exception &error) {
         std::cerr << error.what() << '\n';
