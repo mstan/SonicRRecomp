@@ -4,4 +4,4 @@
 [submodule "recomp-ui"]
 	path = recomp-ui
 	url = https://github.com/RetroPortingToolKit/recomp-ui.git
-	branch = rollout/shared-cores-remaining-saturn-ui-65fce58
+	branch = compat/consolidation-ui-65fce585
