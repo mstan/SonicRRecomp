@@ -37,7 +37,7 @@
       {"symbol": "sonic_first_read", "source": "first_read", "base": 100679680, "follow_static": true,
        "relative_jump_tables": [{"address": 100849362, "count": 10}, {"address": 100844616, "count": 6}, {"address": 100886716, "count": 32}]},
       {"symbol": "sonic_system", "source": "low_ram", "offset": 983040, "size": 40960, "base": 3080192},
-      {"symbol": "sonic_stage", "source": "low_ram", "offset": 262144, "size": 16384, "base": 2359296}
+      {"symbol": "sonic_stage", "source": "capture", "size": 16384, "base": 2359296, "roots": [2359296]}
     ],
     "reloads": [
       {"module": "saturn_services", "addresses": [100665004, 684, 100667680, 1760]},
