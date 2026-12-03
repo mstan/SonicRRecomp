@@ -1,0 +1,37 @@
+{
+  "schema": "saturn-title-1",
+  "id": "sonic-r",
+  "name": "Sonic R",
+  "profile_namespace": "SonicRRecomp",
+  "executable": "sonic-r",
+  "region": "North America",
+  "players": 2,
+  "cover": "assets/sonic-r-cover.png",
+  "bios_sha256": "96e106f740ab448cf89f0dd49dfbac7fe5391cb6bd6e14ad5e3061c13330266f",
+  "disc": {
+    "product": "MK-81800",
+    "revision": "V1.000",
+    "region": "U",
+    "first_read_name": "0.BIN;1",
+    "first_read_address": 100679680,
+    "first_read_bytes": 231576,
+    "track_count": 21
+  },
+  "sources": ["src/widescreen.c"],
+  "function_bindings": {"sonic_first_read": "src/function_bindings.h"},
+  "widescreen": true,
+  "hooks": {
+    "qa_source": "tools/qa_finish.c",
+    "native_catalog": "sonic_r_widescreen_catalog",
+    "wide_hud": "sonic_r_wide_hud",
+    "wide_side_layers": 17,
+    "wide_quad_x": true
+  },
+  "prepare": {
+    "frames": 3600,
+    "sound_ranges": [
+      {"address": 1024, "size": 4},
+      {"address": 4096, "size": 22528}
+    ]
+  }
+}
