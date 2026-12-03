@@ -139,6 +139,21 @@
           20764,
           21000,
           513536
+        ],
+        "absolute_jump_tables": [
+          {
+            "address": 9084,
+            "table": 9164,
+            "count": 17
+          }
+        ],
+        "indirect_targets": [
+          {
+            "address": 538,
+            "targets": [
+              542
+            ]
+          }
         ]
       },
       {
@@ -792,6 +807,13 @@
             "address": 100893016,
             "count": 5
           }
+        ],
+        "absolute_jump_tables": [
+          {
+            "address": 100681060,
+            "table": 100681064,
+            "count": 17
+          }
         ]
       },
       {
@@ -1013,6 +1035,56 @@
           3116104,
           3116152,
           3116212
+        ],
+        "relative_jump_tables": [
+          {
+            "address": 3080840,
+            "count": 8
+          },
+          {
+            "address": 3081134,
+            "count": 4
+          },
+          {
+            "address": 3091502,
+            "count": 17
+          },
+          {
+            "address": 3093268,
+            "count": 7
+          },
+          {
+            "address": 3094500,
+            "count": 17
+          },
+          {
+            "address": 3096006,
+            "count": 10
+          },
+          {
+            "address": 3096184,
+            "count": 7
+          },
+          {
+            "address": 3099482,
+            "count": 5
+          },
+          {
+            "address": 3099760,
+            "count": 6
+          },
+          {
+            "address": 3106684,
+            "count": 8
+          },
+          {
+            "address": 3106826,
+            "count": 8
+          },
+          {
+            "address": 3116008,
+            "count": 4
+          }
         ]
       },
       {
