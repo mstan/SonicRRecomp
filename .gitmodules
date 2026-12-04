@@ -1,7 +1,6 @@
 [submodule "saturnllr"]
 	path = saturnllr
-	url = ../saturnllr.git
+	url = https://github.com/mstan/saturnllr.git
 [submodule "recomp-ui"]
 	path = recomp-ui
 	url = https://github.com/RetroPortingToolKit/recomp-ui.git
-	branch = compat/consolidation-ui-65fce585
