@@ -1,6 +1,7 @@
 {
   "schema": "saturn-title-1",
   "id": "sonic-r",
+  "version": "0.1.2",
   "name": "Sonic R",
   "profile_namespace": "SonicRRecomp",
   "executable": "sonic-r",
